@@ -134,6 +134,8 @@ export interface WipFlowNode {
   processDone?: boolean;
   isCurrent?: boolean;
   isOutsourced?: boolean;
+  outsourcingQty?: number | null;
+  outsourcingQuantities?: { qty: number | null; unit: string | null }[];
   outsourcingCompleted?: boolean;
   outsourcingCodes?: string[];
   key: string;

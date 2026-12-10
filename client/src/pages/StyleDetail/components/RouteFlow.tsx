@@ -78,17 +78,25 @@ interface FlowStepProps {
   next: WipFlowNode | undefined;
 }
 
-const isCompleted = (node: WipFlowNode) => node.processDone ?? (
-  node.kind === 'done' || (node.kind !== 'issue' && (node.inputQty ?? 0) > 0 &&
-    node.completedQty != null && node.completedQty >= (node.inputQty ?? 0) && node.remainingQty === 0)
-);
+const isCompleted = (node: WipFlowNode) =>
+  node.processDone ??
+  (node.kind === "done" ||
+    (node.kind !== "issue" &&
+      (node.inputQty ?? 0) > 0 &&
+      node.completedQty != null &&
+      node.completedQty >= (node.inputQty ?? 0) &&
+      node.remainingQty === 0));
 
 const isActiveProduction = (node: WipFlowNode) =>
-  node.kind !== 'issue' && !isCompleted(node) &&
-  (node.kind === 'now' || node.kind === 'started') && (node.remainingQty ?? 0) > 0;
+  node.kind !== "issue" &&
+  !isCompleted(node) &&
+  (node.kind === "now" || node.kind === "started") &&
+  (node.remainingQty ?? 0) > 0;
 
 const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
-  const parallelWithNext = Boolean(next && isActiveProduction(node) && isActiveProduction(next));
+  const parallelWithNext = Boolean(
+    next && isActiveProduction(node) && isActiveProduction(next),
+  );
   const gapDays = next?.gapDays ?? null;
   const waitingDays = next?.waitingDays ?? null;
   const waitingStatus =
@@ -97,10 +105,9 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
       : next?.waitingStatus === "Waiting for Sewing"
         ? T.waitingForSewing
         : null;
-  const connectorLabel =
-    parallelWithNext
-      ? T.parallelProcesses
-      : waitingDays !== null
+  const connectorLabel = parallelWithNext
+    ? T.parallelProcesses
+    : waitingDays !== null
       ? T.waitingDays(waitingDays)
       : gapDays === null
         ? null
@@ -109,7 +116,9 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
           : `${gapDays}d`;
   const connectorDays = waitingDays ?? gapDays;
   const isConnectorWarning =
-    !parallelWithNext && connectorDays !== null && connectorDays > WIP_TRANSFER_WARN_DAYS;
+    !parallelWithNext &&
+    connectorDays !== null &&
+    connectorDays > WIP_TRANSFER_WARN_DAYS;
 
   const nodeWaitingStatus =
     node.waitingStatus === "Waiting for Transfer"
@@ -184,12 +193,18 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
         <span
           className={`fr-gap${isConnectorWarning ? " is-warning" : ""}`}
           title={
-            parallelWithNext ? T.parallelProcesses : waitingStatus ??
-            (gapDays !== null && gapDays >= 0
-              ? T.sdArrowTip(gapDays)
-              : undefined)
+            parallelWithNext
+              ? T.parallelProcesses
+              : (waitingStatus ??
+                (gapDays !== null && gapDays >= 0
+                  ? T.sdArrowTip(gapDays)
+                  : undefined))
           }
-          aria-label={parallelWithNext ? T.parallelProcesses : `${waitingStatus ?? ""} ${connectorLabel}`.trim()}
+          aria-label={
+            parallelWithNext
+              ? T.parallelProcesses
+              : `${waitingStatus ?? ""} ${connectorLabel}`.trim()
+          }
         >
           {connectorLabel}
         </span>
@@ -237,6 +252,15 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
         >
           <Factory size={12} strokeWidth={1.8} aria-hidden="true" />
           {node.outsourcingCompleted ? T.outsourcedCompleted : T.outsourced}
+          {node.outsourcingQuantities?.map((item, index) =>
+            item.qty != null ? (
+              <b key={`${item.unit ?? ""}-${index}`}>
+                {" "}
+                · {formatQty(item.qty)}
+                {item.unit ? ` ${item.unit}` : ""}
+              </b>
+            ) : null,
+          )}
         </span>
       ) : null}
 

@@ -7,12 +7,12 @@ export async function getOutsourcedProcesses(mo, wo) {
   const pool = await getPool();
   const result = await pool.request().query(`
     SELECT DISTINCT process, processName, closeType,
-           moLineId, contractNo, contractLineId, orderNo
+           moLineId, contractNo, contractLineId, orderNo, sheetQty, unitNo
     FROM OPENQUERY([RDS], '
       SELECT p.def02 AS process, p.pro_name AS processName,
              hd.close_type AS closeType, wo.sheet_id AS moLineId,
              hd.sheet_no AS contractNo, hd.sheet_id AS contractLineId,
-             wo.ord_no AS orderNo
+             wo.ord_no AS orderNo, wo.sheet_qty AS sheetQty, wo.unit_no AS unitNo
       FROM erp_t8_GI.dbo.sfc_mo2 wo
       INNER JOIN erp_t8_GI.dbo.sfc_mo1 wh
         ON wh.sheet_no = wo.sheet_no AND wh.sheet_kind = ''0''
@@ -30,4 +30,29 @@ export async function getOutsourcedProcesses(mo, wo) {
   `);
   // Supplier codes are intentionally not inferred from MO-level control rows.
   return result.recordset;
+}
+
+export function outsourcingQuantity(records) {
+  // Quantity only: equivalent to contractNo LIKE '%WF%'. Other contracts still
+  // participate in outsourcing identification and completion status.
+  const quantityRecords = records.filter(row => String(row.contractNo ?? '').toUpperCase().includes('WF'));
+  const lines = new Map(quantityRecords.map(row => [JSON.stringify([row.contractNo, row.contractLineId]), row]));
+  const quantities = [...lines.values()].map(row => row.sheetQty == null ? null : Number(row.sheetQty));
+  if (!quantities.length || quantities.some(qty => qty === null || !Number.isFinite(qty))) return null;
+  return quantities.reduce((sum, qty) => sum + qty, 0);
+}
+
+export function outsourcingQuantities(records) {
+  const lines = new Map(records
+    .filter(row => String(row.contractNo ?? '').toUpperCase().includes('WF'))
+    .map(row => [JSON.stringify([row.contractNo, row.contractLineId]), row]));
+  const groups = new Map();
+  for (const row of lines.values()) {
+    const unit = String(row.unitNo ?? '').trim();
+    const group = groups.get(unit) ?? { unit: unit || null, qty: 0 };
+    const qty = row.sheetQty == null ? null : Number(row.sheetQty);
+    group.qty = group.qty === null || qty === null || !Number.isFinite(qty) ? null : group.qty + qty;
+    groups.set(unit, group);
+  }
+  return [...groups.values()];
 }
