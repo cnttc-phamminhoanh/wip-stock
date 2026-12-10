@@ -1,0 +1,15 @@
+{
+  "name": "wip-stock-localhost",
+  "private": true,
+  "version": "1.0.0",
+  "description": "WIP Stock Analysis — React client + Express API on SQL Server",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n api,web -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

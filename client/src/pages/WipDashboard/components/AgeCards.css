@@ -1,0 +1,77 @@
+﻿.color-grid .color-card {
+  position: relative;
+  box-sizing: border-box;
+  height: 92px;
+  min-width: 0;
+  padding: 11px 68px 11px 16px;
+  gap: 4px;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--kpi-bg, #FFFFFF);
+  box-shadow: var(--shadow);
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+.color-grid .color-card::before { display: none; }
+.color-grid .color-card:hover {
+  transform: translateY(-2px);
+  border-color: #CBD5E1;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 7%);
+}
+.color-grid .color-card.is-on {
+  border-color: #8D9FB9;
+  background: var(--kpi-bg, #FFFFFF);
+  box-shadow: 0 1px 4px rgb(15 23 42 / 6%);
+}
+.color-grid .color-card.is-on:hover { box-shadow: 0 4px 12px rgb(15 23 42 / 7%); }
+.color-grid .color-card:focus-visible { outline: 2px solid #94A3B8; outline-offset: 3px; }
+.kpi-title {
+  display: block;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kpi-amount {
+  color: var(--ink);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 28px;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 15px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-divider { color: #94A3B8; }
+.kpi-icon {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid rgb(255 255 255 / 85%);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 3%);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .color-grid .color-card { transition: none; }
+  .color-grid .color-card:hover { transform: none; }
+}

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Xem thử màu công đoạn WIP</title>
+    <link rel="stylesheet" href="/src/styles/wip.css" />
+    <style>
+      body { overflow: auto; height: auto; background: #f3f6fb; }
+      .palette-preview { max-width: 1440px; margin: 0 auto; padding: 28px 24px; }
+      .preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+      .preview-heading h1 { font-size: 23px; font-weight: 750; color: #0f172a; }
+      .preview-heading p { margin-top: 6px; color: #475569; }
+      .preview-heading a { color: #334155; text-decoration: none; padding: 9px 14px; border: 1px solid #cbd5e1; border-radius: 8px; background: white; white-space: nowrap; }
+      .preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+      .preview-grid .stage-block-head { min-height: 52px; }
+      .preview-grid .stage-block-head h3 { white-space: normal; }
+      .preview-info { padding: 16px; background: white; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #475569; }
+      .preview-swatch { width: 18px; height: 18px; border-radius: 6px; border: 1px solid #00000010; }
+      .preview-info code { font-size: 12px; }
+      .preview-grid table.dept th { padding: 12px 16px; }
+      .preview-grid table.dept td { padding: 14px 16px; }
+      @media (max-width: 760px) { .preview-grid { grid-template-columns: 1fr; } .preview-heading { align-items: flex-start; } }
+    </style>
+  </head>
+  <body>
+    <main class="palette-preview">
+      <header class="preview-heading">
+        <div><h1>Bảng màu công đoạn WIP</h1><p>Xem thử giao diện 7 nhóm công đoạn và nhóm xám. Không sử dụng dữ liệu sản xuất.</p></div>
+        <a href="/">Về dashboard</a>
+      </header>
+      <div class="preview-grid" id="preview"></div>
+    </main>
+    <script type="module">
+      import { processVars, processTheme } from '/src/constants/processColors.ts';
+      const examples = [
+        ['CUT#CUT', 'Cắt · Cutting'], ['PRI#PRINTING', 'In · Printing'],
+        ['EMB#EMBROIDERY', 'Thêu · Embroidery'], ['SEW#SEWING', 'May · Sewing'],
+        ['IRO#IRONING', 'Ủi · Ironing'], ['BUT#BUTTONING', 'Đóng nút · Buttoning'],
+        ['PAC#PACKING', 'Đóng gói · Packing'], ['UNCLASSIFIED', 'Nhóm khác · Other'],
+      ];
+      const container = document.getElementById('preview');
+      examples.forEach(([process, label], index) => {
+        const theme = processTheme(process);
+        const section = document.createElement('section');
+        section.className = 'stage-block';
+        Object.entries(processVars(process)).forEach(([key, value]) => section.style.setProperty(key, value));
+        section.innerHTML = `
+          <div class="stage-block-head">
+            <span class="sb-no">${String(index + 1).padStart(2, '0')}</span>
+            <h3>${process}</h3>
+            <div class="sb-meta"><span class="sb-stat"><b>Style</b></span><span class="sb-stat"><b>Qty</b></span></div>
+          </div>
+          <table class="dept"><thead><tr><th>Công đoạn</th><th>Nhóm màu</th><th class="r">Hiệu ứng</th></tr></thead>
+          <tbody><tr><td>${label}</td><td>Gradient + pastel</td><td class="r">Rê chuột để xem</td></tr></tbody></table>
+          <div class="preview-info"><span class="preview-swatch" style="background:${theme.start}"></span><code>${theme.start}</code><span>→</span><span class="preview-swatch" style="background:${theme.end}"></span><code>${theme.end}</code></div>`;
+        container.appendChild(section);
+      });
+    </script>
+  </body>
+</html>
