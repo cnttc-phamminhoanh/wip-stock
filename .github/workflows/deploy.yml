@@ -53,11 +53,6 @@ jobs:
             --exclude 'logs' \
             server/ "$RUNTIME_DIR/server/"
 
-      - name: Sync deploy configs
-        run: |
-          mkdir -p "$RUNTIME_DIR/deploy"
-          rsync -a --delete deploy/ "$RUNTIME_DIR/deploy/"
-
       - name: Check API env file
         run: |
           if [ ! -f "$RUNTIME_DIR/server/.env" ]; then
