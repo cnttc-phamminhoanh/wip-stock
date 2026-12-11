@@ -67,9 +67,11 @@ const nullableNumber = (value) => (value == null ? null : Number(value));
 const toLot = (row) => ({
   stockId: nullableNumber(row.stockId),
   mo: row.mo,
-  deptId: /^cut(?:$|[ #\-])/i.test(String(row.process || "").trim())
+  deptId: /^cut(?:$|[ #\-])/i.test(
+    String(row.overviewProcess || row.process || "").trim(),
+  )
     ? "CUT"
-    : row.process,
+    : row.overviewProcess || row.process,
   deptName: row.process,
   seq: null,
 
@@ -388,13 +390,6 @@ export async function getStyleDetail(style, wo = null) {
     timeline.find((row) => String(row.process).trim().toUpperCase() === "SEW")
       ?.outsourceEndDate ?? null;
 
-  const outsourceDays =
-    outsourceStartDate &&
-    outsourceEndDate &&
-    outsourceEndDate >= outsourceStartDate
-      ? dayDiff(outsourceStartDate, outsourceEndDate)
-      : null;
-
   // Infer resolved episodes in memory. A detail GET never updates history tables.
   const history = (await getBottleneckHistory(current.wo)).map((log) => {
     if (log.resolvedDate) return log;
@@ -419,104 +414,114 @@ export async function getStyleDetail(style, wo = null) {
   });
 
   const flow = buildFlow(current, timeline, history, asOf).map((node) => {
-      // IGM embroidery variants (EMB-A, EMB-B, ...) share ERP's EMB code.
-      // Accessory routes remain separate; swipe activity never hides outsourcing.
-      const processCode = node.key
+    // IGM embroidery variants (EMB-A, EMB-B, ...) share ERP's EMB code.
+    // Accessory routes remain separate; swipe activity never hides outsourcing.
+    const processCode = node.key
+      .trim()
+      .toUpperCase()
+      .replace(/^EMB-[A-Z]$/, "EMB");
+    const matches = outsourcedProcesses.filter(
+      (item) =>
+        snapshotProcess(item.process).toUpperCase() ===
+        snapshotProcess(processCode).toUpperCase(),
+    );
+    const isSewOutsourced = matches.length > 0 && processCode === "SEW";
+    const startDates = [
+      node.firstSwipeDate,
+      isSewOutsourced ? outsourceStartDate : null,
+    ]
+      .filter(Boolean)
+      .sort();
+
+    const combinedStartDate = startDates[0] ?? null;
+    // Only close this process when every matching outsourcing record is closed.
+    // This is an in-memory presentation rule; it never updates the snapshot.
+    const isOutsourced = matches.length > 0;
+    const outsourcedQty = outsourcingQuantity(matches);
+    const outsourcedGroups = outsourcingQuantities(matches);
+
+    const outsourcingCompleted =
+      isOutsourced &&
+      matches.every((item) => String(item.closeType ?? "").trim() === "999");
+
+    const woQty = nullableNumber(node.woQty);
+    const completedQty = nullableNumber(node.completedQty);
+
+    const sameUnit =
+      outsourcedGroups.length === 1 &&
+      Boolean(current.unit) &&
+      String(outsourcedGroups[0].unit ?? "")
         .trim()
-        .toUpperCase()
-        .replace(/^EMB-[A-Z]$/, "EMB");
-      const matches = outsourcedProcesses.filter(
-        (item) =>
-          snapshotProcess(item.process).toUpperCase() ===
-          snapshotProcess(processCode).toUpperCase(),
-      );
-      const isSewOutsourced = matches.length > 0 && processCode === "SEW";
-      const startDates = [
-        node.firstSwipeDate,
-        isSewOutsourced ? outsourceStartDate : null,
-      ]
-        .filter(Boolean)
-        .sort();
-
-      const endDates = [node.endDate, isSewOutsourced ? outsourceEndDate : null]
-        .filter(Boolean)
-        .sort();
-
-      const combinedStartDate = startDates[0] ?? null;
-      const combinedEndDate = endDates[endDates.length - 1] ?? null;
-      // Only close this process when every matching outsourcing record is closed.
-      // This is an in-memory presentation rule; it never updates the snapshot.
-      const isOutsourced = matches.length > 0;
-      const outsourcedQty = outsourcingQuantity(matches);
-      const outsourcedGroups = outsourcingQuantities(matches);
-
-      const outsourcingCompleted =
-        isOutsourced &&
-        matches.every((item) => String(item.closeType ?? "").trim() === "999");
-
-      const woQty = nullableNumber(node.woQty);
-      const completedQty = nullableNumber(node.completedQty);
-
-      const sameUnit =
-        outsourcedGroups.length === 1 &&
-        Boolean(current.unit) &&
-        String(outsourcedGroups[0].unit ?? "")
+        .toUpperCase() ===
+        String(current.unit ?? "")
           .trim()
-          .toUpperCase() ===
-          String(current.unit ?? "")
-            .trim()
-            .toUpperCase();
+          .toUpperCase();
 
-      const validQty =
-        woQty !== null &&
-        woQty > 0 &&
-        outsourcedQty !== null &&
-        outsourcedQty >= 0 &&
-        outsourcedQty <= woQty &&
-        sameUnit;
+    const validQty =
+      woQty !== null &&
+      woQty > 0 &&
+      outsourcedQty !== null &&
+      outsourcedQty >= 0 &&
+      outsourcedQty <= woQty &&
+      sameUnit;
 
-      const inHousePlanQty = !isOutsourced
-        ? woQty
-        : validQty
-          ? woQty - outsourcedQty
+    const inHousePlanQty = !isOutsourced
+      ? woQty
+      : validQty
+        ? woQty - outsourcedQty
+        : null;
+
+    const plannedRemainingQty =
+      inHousePlanQty === 0
+        ? 0
+        : inHousePlanQty !== null && completedQty !== null
+          ? Math.max(inHousePlanQty - completedQty, 0)
           : null;
 
-      const plannedRemainingQty =
-        inHousePlanQty === 0
-          ? 0
-          : inHousePlanQty !== null && completedQty !== null
-            ? Math.max(inHousePlanQty - completedQty, 0)
-            : null;
+    const inHouseCompleted =
+      inHousePlanQty === 0 ||
+      (inHousePlanQty !== null &&
+        completedQty !== null &&
+        completedQty >= inHousePlanQty * 0.9);
 
-      const inHouseCompleted =
-        inHousePlanQty === 0 ||
-        (inHousePlanQty !== null &&
-          completedQty !== null &&
-          completedQty >= inHousePlanQty * 0.9);
+    const processDone = isOutsourced
+      ? validQty && inHouseCompleted && outsourcingCompleted
+      : node.processDone;
 
-      const processDone = isOutsourced
-        ? validQty && inHouseCompleted && outsourcingCompleted
-        : node.processDone;
+    const endDates = [
+      inHousePlanQty > 0 && inHouseCompleted ? node.rawEndDate : null,
+      isSewOutsourced ? outsourceEndDate : null,
+    ]
+      .filter(Boolean)
+      .sort();
 
-      return {
-        ...node,
-        date: isSewOutsourced ? combinedStartDate : node.date,
-        firstSwipeDate: isSewOutsourced
-          ? combinedStartDate
-          : node.firstSwipeDate,
-        endDate: isSewOutsourced ? combinedEndDate : node.endDate,
-        isOutsourced,
-        outsourcingQty: outsourcedQty,
-        outsourcingQuantities: outsourcedGroups,
-        outsourcingCompleted,
+    const combinedEndDate = endDates[endDates.length - 1] ?? null;
 
-        inHousePlanQty,
-        inHouseCompleted,
-        plannedRemainingQty,
+    return {
+      ...node,
+      date: isSewOutsourced ? combinedStartDate : node.date,
+      firstSwipeDate: isSewOutsourced ? combinedStartDate : node.firstSwipeDate,
+      endDate: isSewOutsourced
+        ? processDone
+          ? combinedEndDate
+          : null
+        : node.endDate,
+      isOutsourced,
+      outsourcingQty: outsourcedQty,
+      outsourcingQuantities: outsourcedGroups,
+      outsourcingCompleted,
 
-        processDone,
-        kind: processDone
-          ? "done"
+      inHousePlanQty,
+      inHouseCompleted,
+      plannedRemainingQty,
+
+      processDone,
+      kind: processDone
+        ? "done"
+        : isSewOutsourced && combinedStartDate
+          ? node.isCurrent
+            ? "now"
+            : "started"
           : node.kind === "done"
             ? node.isCurrent
               ? "now"
@@ -525,27 +530,27 @@ export async function getStyleDetail(style, wo = null) {
                 : "todo"
             : node.kind,
 
-        blockedDays: inHouseCompleted ? null : node.blockedDays,
+      blockedDays: inHouseCompleted ? null : node.blockedDays,
 
-        outsourcingCodes: [
-          ...new Set(
-            matches
-              .map((item) => String(item.outsourcingCode ?? "").trim())
-              .filter(Boolean),
-          ),
-        ],
-      };
-    });
+      outsourcingCodes: [
+        ...new Set(
+          matches
+            .map((item) => String(item.outsourcingCode ?? "").trim())
+            .filter(Boolean),
+        ),
+      ],
+    };
+  });
 
-updateFlowConnections(flow, asOf);
+  updateFlowConnections(flow, asOf);
 
-return {
-  asOf,
-  lot: current,
-  sittingIn: current.deptName,
-  flow,
-  npl,
-};
+  return {
+    asOf,
+    lot: current,
+    sittingIn: current.deptName,
+    flow,
+    npl,
+  };
 }
 
 function buildFlow(current, timeline, history = [], asOf) {
@@ -624,6 +629,7 @@ function buildFlow(current, timeline, history = [], asOf) {
       firstSwipeDate: row.firstDate,
       lastSwipeDate: row.lastDate,
       endDate: row.processDone ? row.endDate : null,
+      rawEndDate: row.endDate ?? null,
       transferQty: nullableNumber(row.transferQty),
       transferDate: row.transferDate ?? null,
       gapDays: nullableNumber(row.gapDays),
@@ -661,31 +667,50 @@ function buildFlow(current, timeline, history = [], asOf) {
 }
 
 function updateFlowConnections(flow, asOf) {
+  flow.forEach((node) => {
+    node.gapDays = null;
+    node.waitingDays = null;
+    node.waitingStatus = null;
+  });
+
   for (let i = 1; i < flow.length; i++) {
     const prev = flow[i - 1];
     const node = flow[i];
 
-    // Node issue chỉ có date; các node khác dùng endDate (đã gộp gia công)
-    const prevEnd = prev.kind === "issue" ? prev.date : prev.endDate;
-    const start = node.firstSwipeDate ? node.date : null;
+    const prevEnd =
+      prev.kind === "issue"
+        ? prev.date
+        : prev.processDone
+          ? prev.endDate
+          : null;
 
-    node.gapDays = null;
-    node.waitingDays = null;
-    node.waitingStatus = null;
+    const start = node.date;
 
-    if (!prevEnd) continue; // công đoạn trước chưa kết thúc
+    node.gapDays = prevEnd
+      ? start
+        ? dayDiff(prevEnd, start)
+        : !node.processDone
+          ? dayDiff(prevEnd, asOf)
+          : null
+      : null;
+  }
 
-    if (start) {
-      // Đã bắt đầu: gap = start sau - end trước (không âm,
-      // vì gia công có thể bắt đầu trước khi công đoạn trước kết thúc)
-      node.gapDays = Math.max(dayDiff(prevEnd, start), 0);
-      node.waitingStatus = "started";
-    } else if (node.processDone) {
-      node.waitingStatus = "done";
-    } else {
-      // Chưa bắt đầu: đang chờ tính đến hôm nay
-      node.waitingDays = Math.max(dayDiff(prevEnd, asOf), 0);
-      node.waitingStatus = node.isOutsourced ? "outsourced" : "waiting";
+  const cut = flow.find((node) => node.key.toUpperCase() === "CUT");
+  const sew = flow.find((node) => node.key.toUpperCase() === "SEW");
+
+  if (
+    cut?.processDone &&
+    cut.endDate &&
+    sew &&
+    !sew.processDone &&
+    !sew.firstSwipeDate
+  ) {
+    sew.waitingDays = dayDiff(cut.endDate, asOf);
+
+    if (cut.transferQty === 0) {
+      sew.waitingStatus = "Waiting for Transfer";
+    } else if (cut.transferQty > 0 && cut.transferDate) {
+      sew.waitingStatus = "Waiting for Sewing";
     }
   }
 }

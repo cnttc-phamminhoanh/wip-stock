@@ -32,7 +32,15 @@ export async function loadSnapshotOverview() {
            d.cust_style AS customerStyle, d.wo_qty AS qty,
            CASE WHEN activity.id IS NULL AND d.iss_date IS NOT NULL THEN 'Material Issue'
                 ELSE COALESCE(NULLIF(LTRIM(RTRIM(activity.proc_name)), ''), 'UNCLASSIFIED') END AS process,
-           activity.seq, activity.smv, activity.step_no AS stepNo, activity.step_name AS stepName,
+          CASE
+              WHEN UPPER(LTRIM(RTRIM(activity.proc_name))) = 'GISF'
+                OR UPPER(LTRIM(RTRIM(activity.proc_name))) LIKE 'WAREHOUSE%'
+              THEN COALESCE(previous_stage.proc_name,
+                  CASE WHEN d.iss_date IS NOT NULL THEN 'Material Issue' ELSE 'UNCLASSIFIED' END)
+              WHEN activity.id IS NULL AND d.iss_date IS NOT NULL THEN 'Material Issue'
+              ELSE COALESCE(NULLIF(LTRIM(RTRIM(activity.proc_name)), ''), 'UNCLASSIFIED')
+          END AS overviewProcess,
+          activity.seq, activity.smv, activity.step_no AS stepNo, activity.step_name AS stepName,
            d.iss_date AS issueDate,
            CASE WHEN activity.id IS NULL THEN d.iss_date ELSE activity.fst_date END AS stageStartDate,
            activity.lst_date AS lastSwipeDate,
@@ -48,10 +56,21 @@ export async function loadSnapshotOverview() {
       WHERE x.mo_no = d.mo_no AND x.wo = d.wo
         AND (x.item_code = d.item_code OR (x.item_code IS NULL AND d.item_code IS NULL))
         AND (x.fst_date IS NOT NULL OR x.lst_date IS NOT NULL OR x.lst_time IS NOT NULL)
-        AND UPPER(LTRIM(RTRIM(COALESCE(x.proc_name, '')))) NOT LIKE 'WAREHOUSE%'
-      ORDER BY x.is_cur DESC, x.lst_time DESC, x.lst_date DESC, x.fst_date DESC, x.id
+        ORDER BY x.is_cur DESC, x.lst_time DESC, x.lst_date DESC, x.fst_date DESC, x.id
     ) activity
-    WHERE d.is_ov = 1 AND ISNULL(d.wo_done, 0) = 0
+      OUTER APPLY (
+          SELECT TOP 1 x.proc_name
+          FROM dbo.bi_wip_data x
+          WHERE x.mo_no = d.mo_no AND x.wo = d.wo
+            AND (x.item_code = d.item_code OR (x.item_code IS NULL AND d.item_code IS NULL))
+            AND x.seq < activity.seq
+            AND (x.fst_date IS NOT NULL OR x.lst_date IS NOT NULL OR x.lst_time IS NOT NULL)
+            AND UPPER(LTRIM(RTRIM(COALESCE(x.proc_name, '')))) <> 'GISF'
+            AND UPPER(LTRIM(RTRIM(COALESCE(x.proc_name, '')))) NOT LIKE 'WAREHOUSE%'
+            AND NULLIF(LTRIM(RTRIM(x.proc_name)), '') IS NOT NULL
+          ORDER BY x.seq DESC, x.lst_time DESC, x.id
+      ) previous_stage
+      WHERE d.is_ov = 1 AND ISNULL(d.wo_done, 0) = 0
       AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(d.wo, CHAR(9), ''), CHAR(10), ''), CHAR(13), ''))), '') IS NOT NULL
       -- No issue-date restriction: include the full snapshot history.
     ORDER BY d.age DESC, activity.idle DESC, d.mo_no, d.wo, d.id;
@@ -127,7 +146,6 @@ export async function loadSnapshotTimeline(wo, mo) {
            gap AS gapDays, swipe_dates AS swipeDates, is_cur AS isCurrent, proc_done AS processDone, has_data AS hasData, status, synced_at AS syncedAt
     FROM dbo.bi_wip_data
     WHERE wo = @wo AND mo_no = @mo AND NULLIF(LTRIM(RTRIM(proc_name)), '') IS NOT NULL
-      AND UPPER(LTRIM(RTRIM(proc_name))) NOT LIKE 'WAREHOUSE%'
     ORDER BY CASE WHEN seq IS NULL THEN 1 ELSE 0 END, seq, id;
   `);
   return result.recordset.map(row => ({ ...row,
