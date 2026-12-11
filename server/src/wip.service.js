@@ -160,7 +160,6 @@ async function getOverviewData(asOf) {
   return entry.promise;
 }
 
-
 export async function getSummary(_audit) {
   const asOf = await getAsOf();
   const rows = (await getOverviewData(asOf)).map(toLot);
@@ -290,12 +289,17 @@ export async function getLots({ level, q, audit: _audit } = {}) {
     );
   }
 
-  rows.sort(
-    (a, b) =>
+  rows.sort((a, b) => {
+    const aNoStyle = a.deptId === "Material Issue" && !a.style ? 1 : 0;
+    const bNoStyle = b.deptId === "Material Issue" && !b.style ? 1 : 0;
+
+    return (
+      aNoStyle - bNoStyle ||
       (b.level ?? -1) - (a.level ?? -1) ||
       (b.ageDays ?? -1) - (a.ageDays ?? -1) ||
-      (b.idleDays ?? -1) - (a.idleDays ?? -1),
-  );
+      (b.idleDays ?? -1) - (a.idleDays ?? -1)
+    );
+  });
 
   return { asOf, rows };
 }
@@ -540,18 +544,18 @@ export async function getStyleDetail(style, wo = null) {
         ),
       ],
     };
-    });
+  });
 
   const startedNodes = flow
-    .filter(node => node.kind !== "issue" && node.firstSwipeDate)
+    .filter((node) => node.kind !== "issue" && node.firstSwipeDate)
     .sort((a, b) => a.firstSwipeDate.localeCompare(b.firstSwipeDate));
 
   let startedIndex = 0;
 
-  const orderedFlow = flow.map(node =>
+  const orderedFlow = flow.map((node) =>
     node.kind !== "issue" && node.firstSwipeDate
       ? startedNodes[startedIndex++]
-      : node
+      : node,
   );
 
   updateFlowConnections(orderedFlow, asOf);
