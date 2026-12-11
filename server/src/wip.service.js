@@ -69,7 +69,9 @@ const nullableNumber = (value) => (value == null ? null : Number(value));
 const toLot = (row) => ({
   stockId: nullableNumber(row.stockId),
   mo: row.mo,
-  deptId: /^cut(?:$|[ #-])/i.test(String(row.process || "").trim())
+  deptId: /^cut(?:$|[ #\-])/i.test(
+    String(row.overviewProcess || row.process || "").trim(),
+  )
     ? "CUT"
     : row.overviewProcess || row.process,
   deptName: row.process,
@@ -82,6 +84,7 @@ const toLot = (row) => ({
   buyer: row.buyer,
   familyCode: null,
   productType: row.productType,
+  maxIdle: nullableNumber(row.maxIdle),
 
   qty: nullableNumber(row.qty),
   unit: row.unit,
@@ -99,6 +102,7 @@ const toLot = (row) => ({
 
   ageDays: nullableNumber(row.ageDays),
   idleDays: nullableNumber(row.idleDays),
+  maxIdle: nullableNumber(row.maxIdle),
   lateDays: null,
   level: nullableNumber(row.ageLevel),
 
@@ -157,8 +161,6 @@ async function getOverviewData(asOf) {
   return entry.promise;
 }
 
-// Legacy helper kept for the IGM rollback path (see the comment on the imports).
-// eslint-disable-next-line no-unused-vars
 async function openRowsAuditFilter(audit) {
   return audit ? "" : "AND s.IsDuplicate = 0";
 }
@@ -542,15 +544,27 @@ export async function getStyleDetail(style, wo = null) {
         ),
       ],
     };
-  });
+    });
 
-  updateFlowConnections(flow, asOf);
+  const startedNodes = flow
+    .filter(node => node.kind !== "issue" && node.firstSwipeDate)
+    .sort((a, b) => a.firstSwipeDate.localeCompare(b.firstSwipeDate));
+
+  let startedIndex = 0;
+
+  const orderedFlow = flow.map(node =>
+    node.kind !== "issue" && node.firstSwipeDate
+      ? startedNodes[startedIndex++]
+      : node
+  );
+
+  updateFlowConnections(orderedFlow, asOf);
 
   return {
     asOf,
     lot: current,
     sittingIn: current.deptName,
-    flow,
+    flow: orderedFlow,
     npl,
   };
 }
