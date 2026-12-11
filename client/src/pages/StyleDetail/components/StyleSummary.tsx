@@ -1,7 +1,7 @@
 import React from 'react';
 
 import type { WipLot } from '@/types/api';
-import { dmy, money, num, ymd } from '@/constants/wip';
+import { dmy, num, ymd } from '@/constants/wip';
 import { T } from '@/constants/wipLabels';
 import { processVars } from '@/constants/processColors';
 

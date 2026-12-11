@@ -12,7 +12,7 @@ import {
 } from './wip.service.js';
 
 const app = express();
-const port = Number(process.env.PORT || 4000);
+const port = Number(process.env.PORT || 4007);
 
 app.use(cors());
 app.use(express.json());
