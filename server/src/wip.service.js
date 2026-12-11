@@ -82,6 +82,7 @@ const toLot = (row) => ({
   buyer: row.buyer,
   familyCode: null,
   productType: row.productType,
+  maxIdle: nullableNumber(row.maxIdle),
 
   qty: nullableNumber(row.qty),
   unit: row.unit,
@@ -99,6 +100,7 @@ const toLot = (row) => ({
 
   ageDays: nullableNumber(row.ageDays),
   idleDays: nullableNumber(row.idleDays),
+  maxIdle: nullableNumber(row.maxIdle),
   lateDays: null,
   level: nullableNumber(row.ageLevel),
 
@@ -540,15 +542,27 @@ export async function getStyleDetail(style, wo = null) {
         ),
       ],
     };
-  });
+    });
 
-  updateFlowConnections(flow, asOf);
+  const startedNodes = flow
+    .filter(node => node.kind !== "issue" && node.firstSwipeDate)
+    .sort((a, b) => a.firstSwipeDate.localeCompare(b.firstSwipeDate));
+
+  let startedIndex = 0;
+
+  const orderedFlow = flow.map(node =>
+    node.kind !== "issue" && node.firstSwipeDate
+      ? startedNodes[startedIndex++]
+      : node
+  );
+
+  updateFlowConnections(orderedFlow, asOf);
 
   return {
     asOf,
     lot: current,
     sittingIn: current.deptName,
-    flow,
+    flow: orderedFlow,
     npl,
   };
 }

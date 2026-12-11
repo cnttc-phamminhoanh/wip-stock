@@ -96,9 +96,12 @@ export interface WipLot {
   idleDays: number | null;
   lateDays: number | null;
   level: number | null;
+  maxIdle?: number | null;
 
   usd: number | null;
   moWipValue: number | null;
+  isOutsourced?: boolean;
+  processDone?: boolean;
 
   inputQty: number | null;
   outputQty: number | null;

@@ -2,13 +2,13 @@ import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import type { WipLot, WipStageSummary } from "@/types/api";
+import { WIP_BLOCK_MIN_DAYS } from "@/types/api";
 import { dmy, money, num, processDisplayName } from "@/constants/wip";
 import { T } from "@/constants/wipLabels";
-import { toast } from 'sonner';
-import { useSaveRemark } from '../hooks/useWipDashboard';
-import RemarkCell from './RemarkCell';
-import StageIcon from './StageIcon';
-
+import { toast } from "sonner";
+import { useSaveRemark } from "../hooks/useWipDashboard";
+import RemarkCell from "./RemarkCell";
+import StageIcon from "./StageIcon";
 
 interface StageBlockProps {
   stage: WipStageSummary;
@@ -34,17 +34,31 @@ const Chevron = ({ dir = "right" }: { dir?: "left" | "right" }) => (
   </svg>
 );
 
+const getBlockedDays = (lot: WipLot) => {
+  if (lot.isOutsourced) return null;
+
+  const isBlocked =
+    !lot.processDone &&
+    (lot.pendingQty ?? 0) > 0 &&
+    (lot.idleDays ?? 0) > WIP_BLOCK_MIN_DAYS;
+
+  const hasHistory = (lot.maxIdle ?? 0) > WIP_BLOCK_MIN_DAYS;
+
+  return isBlocked ? lot.idleDays : hasHistory ? (lot.maxIdle ?? null) : null;
+};
+
 const IdleDays = ({ lot }: { lot: WipLot }) => {
-  if (lot.idleDays === null || lot.idleDays < 1) {
+  const days = getBlockedDays(lot);
+
+  if (days === null) {
     return <span className="idle-none">-</span>;
   }
 
-  const tone =
-    lot.idleDays >= 7 ? " is-stuck" : lot.idleDays >= 3 ? " is-slow" : "";
+  const tone = days >= 7 ? " is-stuck" : " is-slow";
 
   return (
     <span className={`idle-val${tone}`} title={T.idleHeadTip}>
-      {lot.idleDays}
+      {days}
       <em>d</em>
     </span>
   );
@@ -61,10 +75,19 @@ const StageBlock = ({
   const navigate = useNavigate();
   const remarkMutation = useSaveRemark();
   const saveRemark = (lot: WipLot, remark: string) => {
-    remarkMutation.mutate({ stockId: lot.stockId, wo: lot.wo!, process: lot.deptName, remark, user: 'LocalUser' }, {
-      onSuccess: () => toast.success(T.remarkSaved),
-      onError: () => toast.error(T.remarkError),
-    });
+    remarkMutation.mutate(
+      {
+        stockId: lot.stockId,
+        wo: lot.wo!,
+        process: lot.deptName,
+        remark,
+        user: "LocalUser",
+      },
+      {
+        onSuccess: () => toast.success(T.remarkSaved),
+        onError: () => toast.error(T.remarkError),
+      },
+    );
   };
   const pages = Math.max(1, Math.ceil(lots.length / pageSize));
   const safePage = Math.min(page, pages);
@@ -76,6 +99,7 @@ const StageBlock = ({
     : null;
 
   const styleCount = new Set(lots.map((lot) => lot.style).filter(Boolean)).size;
+  const woCount = new Set(lots.map((lot) => lot.wo).filter(Boolean)).size;
 
   const detailUrl = (lot: WipLot) => {
     if (!lot.style || !lot.wo) return null;
@@ -93,8 +117,16 @@ const StageBlock = ({
         <StageIcon process={stage.id} />
         <h3>{processDisplayName(stage.nameEn)}</h3>
         <div className="sb-meta">
-          <span className="sb-stat"><b>{num(styleCount)}</b> {T.styleUnit(styleCount)}</span>
-          {usd !== null ? <span className="sb-stat"><b>{money(usd)}</b></span> : null}
+          <span className="sb-stat">
+            <b>{num(styleCount)}</b> {T.styleUnit(styleCount)}
+            {" · "}
+            <b>{num(woCount)}</b> WO
+          </span>
+          {usd !== null ? (
+            <span className="sb-stat">
+              <b>{money(usd)}</b>
+            </span>
+          ) : null}
         </div>
         {pages > 1 ? (
           <div className="pager sb-pager">
@@ -187,21 +219,21 @@ const StageBlock = ({
                 ) : (
                   <div className="cell-style">
                     <b>{lot.style ?? lot.customerStyle ?? "—"}</b>
-                    <span>{lot.wo || '—'}</span>
+                    <span>{lot.wo || "—"}</span>
                   </div>
                 )}
               </td>
               <td className="po">{lot.po ?? "—"}</td>
               <td>{lot.buyer ?? "—"}</td>
-              <td className="c-type">{lot.productType || '—'}</td>
+              <td className="c-type">{lot.productType || "—"}</td>
               <td className="date">{dmy(lot.crd)}</td>
               <td className="r qty">
                 {num(lot.qty)}
-                <em>{lot.unit || '—'}</em>
+                <em>{lot.unit || "—"}</em>
               </td>
               <td className="date">{dmy(lot.stageStartDate)}</td>
               <td
-                className={`date${lot.idleDays ? " is-idle" : ""}`}
+                className={`date${getBlockedDays(lot) !== null ? " is-idle" : ""}`}
                 title={T.swipeTitle}
               >
                 {dmy(lot.lastSwipeDate)}
@@ -209,7 +241,7 @@ const StageBlock = ({
               <td>
                 <span className="step-cell">
                   <i />
-                  {lot.idleDays !== null && lot.idleDays >= 2 ? (lot.stepName || '-') : '-'}
+                  {getBlockedDays(lot) !== null ? lot.stepName || "-" : "-"}
                 </span>
               </td>
               <td className="r">
@@ -222,10 +254,16 @@ const StageBlock = ({
                 className="c-remark"
                 onClick={(event) => event.stopPropagation()}
               >
-                {lot.wo && !['UNCLASSIFIED', 'Material Issue'].includes(lot.deptId) ? (
-                  <RemarkCell value={lot.remark ?? ''} saving={remarkMutation.isPending}
-                    onSave={next => saveRemark(lot, next)} />
-                ) : <span>—</span>}
+                {lot.wo &&
+                !["UNCLASSIFIED", "Material Issue"].includes(lot.deptId) ? (
+                  <RemarkCell
+                    value={lot.remark ?? ""}
+                    saving={remarkMutation.isPending}
+                    onSave={(next) => saveRemark(lot, next)}
+                  />
+                ) : (
+                  <span>—</span>
+                )}
               </td>
               <td>
                 {lot.level !== null && lot.ageDays !== null ? (

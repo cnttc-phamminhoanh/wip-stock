@@ -153,12 +153,16 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
   const isBlocked =
     !isIssue &&
     !isDone &&
+    !node.isOutsourced &&
     hasRemaining &&
     currentBlockedDays != null &&
     currentBlockedDays > WIP_BLOCK_MIN_DAYS;
 
   const hasHistory =
-    !isIssue && maxIdle !== null && maxIdle > WIP_BLOCK_MIN_DAYS;
+    !isIssue &&
+    !node.isOutsourced &&
+    maxIdle !== null &&
+    maxIdle > WIP_BLOCK_MIN_DAYS;
 
   const remark = node.reason?.trim() || "";
   const hasRemark = Boolean(remark);
@@ -179,7 +183,10 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
     <div className={className}>
       {/* Remaining quantity above the timeline */}
       <div className="fr-top">
-        {!isDone && isInProgress && plannedRemainingQty !== null && plannedRemainingQty > 0 ? (
+        {!isDone &&
+        isInProgress &&
+        plannedRemainingQty !== null &&
+        plannedRemainingQty > 0 ? (
           <span className="fr-remaining">
             <BoxIcon />
             {T.remaining(formatQty(plannedRemainingQty), unit || "—")}
@@ -239,9 +246,7 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
             {" – "}
             <span className="fr-in-progress">{T.sdInProgress}</span>
           </span>
-        ) : (
-          <span>{T.sdTodo}</span>
-        )}
+        ) : null}
       </div>
 
       {node.isOutsourced ? (
@@ -250,7 +255,7 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
           title={node.outsourcingCodes?.join(", ")}
         >
           <Factory size={12} strokeWidth={1.8} aria-hidden="true" />
-          {node.outsourcingCompleted ? T.outsourcedCompleted : T.outsourced}
+          {T.outsourced}
           {node.outsourcingQuantities?.map((item, index) =>
             item.qty != null ? (
               <b key={`${item.unit ?? ""}-${index}`}>
@@ -280,7 +285,9 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
             </div>
           ) : null}
 
-          {hasRemark ? <span className="fr-block-why">{remark}</span> : null}
+          {hasRemark ? (
+            <span className="fr-block-why">Rem: {remark}</span>
+          ) : null}
         </div>
       ) : null}
     </div>
