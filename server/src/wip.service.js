@@ -67,7 +67,7 @@ const nullableNumber = (value) => (value == null ? null : Number(value));
 const toLot = (row) => ({
   stockId: nullableNumber(row.stockId),
   mo: row.mo,
-  deptId: /^cut(?:$|[ #\-])/i.test(String(row.process || "").trim())
+  deptId: /^cut(?:$|[ #-])/i.test(String(row.process || "").trim())
     ? "CUT"
     : row.process,
   deptName: row.process,
