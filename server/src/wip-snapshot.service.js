@@ -1,5 +1,5 @@
 import { getPool, sql } from './db.js';
-import { moScope } from './report-scope.js';
+import { moScope, RDS_LINK } from './report-scope.js';
 
 // Names used by the snapshot; retain compatibility with older remark records.
 export function snapshotProcess(value) {
@@ -83,19 +83,19 @@ export async function loadSnapshotOverview() {
   for (let offset = 0; offset < mos.length; offset += 100) {
     const scope = moScope(mos.slice(offset, offset + 100));
     const enrichment = await pool.request().query(`
-      SELECT * FROM OPENQUERY([RDS], '
+      SELECT * FROM OPENQUERY([${RDS_LINK}], '
         SELECT DISTINCT sheet_no AS mo, LTRIM(RTRIM(def02)) AS style,
                NULLIF(LTRIM(RTRIM(unit_no)), '''') AS unit
         FROM erp_t8_GI.dbo.sfc_mo2 WHERE sheet_no IN (${scope.remote})
       ');
       SELECT mo_no AS mo, SUM(value) AS value FROM (
         SELECT mo_no, SUM(end_usd) AS value
-        FROM [RDS].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT
+        FROM [${RDS_LINK}].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT
         WHERE mo_no IN (${scope.local})
         GROUP BY mo_no, goods_type_desc, goods_no, goods_name, effect_no, unit_no, goods_no_cip
         HAVING SUM(end_qty) > 0 AND SUM(end_usd) > 0
       ) d GROUP BY mo_no;
-      SELECT * FROM OPENQUERY([RDS], '
+      SELECT * FROM OPENQUERY([${RDS_LINK}], '
         SELECT m.sheet_no AS mo, MIN(CAST(o.del_date AS date)) AS crd
         FROM erp_t8_GI.dbo.sfc_mo2 m
         INNER JOIN erp_t8_GI.dbo.sal_order2 o ON o.sheet_no = m.ord_no

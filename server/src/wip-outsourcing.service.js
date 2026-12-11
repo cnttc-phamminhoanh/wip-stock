@@ -1,5 +1,5 @@
 import { getPool } from './db.js';
-import { openQueryLiteral } from './report-scope.js';
+import { openQueryLiteral, RDS_LINK } from './report-scope.js';
 
 // Read-only, line-level relationship. A WO can legitimately have several ERP lines.
 export async function getOutsourcedProcesses(mo, wo) {
@@ -8,7 +8,7 @@ export async function getOutsourcedProcesses(mo, wo) {
   const result = await pool.request().query(`
     SELECT DISTINCT process, processName, closeType,
            moLineId, contractNo, contractLineId, orderNo, sheetQty, unitNo
-    FROM OPENQUERY([RDS], '
+    FROM OPENQUERY([${RDS_LINK}], '
       SELECT p.def02 AS process, p.pro_name AS processName,
              hd.close_type AS closeType, wo.sheet_id AS moLineId,
              hd.sheet_no AS contractNo, hd.sheet_id AS contractLineId,
