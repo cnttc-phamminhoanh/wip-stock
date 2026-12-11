@@ -90,8 +90,7 @@ const isCompleted = (node: WipFlowNode) =>
 const isActiveProduction = (node: WipFlowNode) =>
   node.kind !== "issue" &&
   !isCompleted(node) &&
-  (node.kind === "now" || node.kind === "started") &&
-  (node.remainingQty ?? 0) > 0;
+  (node.kind === "now" || node.kind === "started");
 
 const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
   const parallelWithNext = Boolean(
@@ -180,7 +179,7 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
     <div className={className}>
       {/* Remaining quantity above the timeline */}
       <div className="fr-top">
-        {!isDone && isInProgress && plannedRemainingQty !== null ? (
+        {!isDone && isInProgress && plannedRemainingQty !== null && plannedRemainingQty > 0 ? (
           <span className="fr-remaining">
             <BoxIcon />
             {T.remaining(formatQty(plannedRemainingQty), unit || "—")}
