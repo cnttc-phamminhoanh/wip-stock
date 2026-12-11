@@ -6,7 +6,7 @@ import {
 import { getPool, sql } from "./db.js";
 // Kept for the legacy IGM rollback path described just below.
 // eslint-disable-next-line no-unused-vars
-import { openQueryLiteral } from "./report-scope.js";
+import { openQueryLiteral, RDS_LINK } from "./report-scope.js";
 // Legacy IGM rollback: restore this import and uncomment the two legacy sections;
 // remove the loadOverviewData/getTimelineData aliases from the snapshot import.
 // import { REPORT_DAYS, moScope } from './report-scope.js';
@@ -311,7 +311,7 @@ async function getNplData(mo, current) {
       SELECT goods_type_desc AS category, goods_no AS itemCode,
              goods_name AS itemName, NULL AS lotNo, unit_no AS unit,
              SUM(end_qty) AS qty, SUM(end_usd) AS amount
-      FROM [RDS].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT
+      FROM [${RDS_LINK}].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT
       WHERE mo_no = @mo
       GROUP BY goods_type_desc, goods_no, goods_name,
                effect_no, unit_no, mo_no, goods_no_cip
