@@ -41,6 +41,10 @@ const ProcessSelect = ({ value, stages, onChange }: Props) => {
       document.removeEventListener('pointerdown', outside);
       window.removeEventListener('resize', reposition);
     };
+    // Focusing the current item only matters when the menu opens. `value` changes
+    // after a selection (menu closes) and `options` is rebuilt every render, so
+    // adding them would only re-run the effect and steal focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position]);
 
   return <>

@@ -2,12 +2,7 @@ import type { WipLevelKey } from '@/types/api';
 import { T } from './wipLabels';
 export const processDisplayName = (name: string) =>
   name === 'Material Issue' ? T.materialIssuedPending : name;
-import {
-  WIP_AGE_CUTS,
-  WIP_LEVEL_KEYS,
-  WIP_LEVEL_LABELS,
-  WIP_LEVEL_LEGENDS,
-} from '@/types/api';
+import { WIP_AGE_CUTS, WIP_LEVEL_KEYS } from '@/types/api';
 
 export interface WipLevelTone {
   key: WipLevelKey;

@@ -26,6 +26,8 @@ export async function getOutsourcedProcesses(mo, wo) {
         AND LTRIM(RTRIM(wo.def16)) = ${openQueryLiteral(String(wo).trim())}
         AND NULLIF(LTRIM(RTRIM(wo.ord_no)), '''') IS NOT NULL
         AND NULLIF(LTRIM(RTRIM(p.def02)), '''') IS NOT NULL
+        AND UPPER(hd.sheet_no) NOT LIKE ''%GIGA%''
+        AND UPPER(hd.sheet_no) NOT LIKE ''%GIGD%''
     ')
   `);
   // Supplier codes are intentionally not inferred from MO-level control rows.
