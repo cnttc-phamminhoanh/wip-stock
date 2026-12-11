@@ -69,7 +69,9 @@ const nullableNumber = (value) => (value == null ? null : Number(value));
 const toLot = (row) => ({
   stockId: nullableNumber(row.stockId),
   mo: row.mo,
-  deptId: /^cut(?:$|[ #-])/i.test(String(row.process || "").trim())
+  deptId: /^cut(?:$|[ #-])/i.test(
+    String(row.overviewProcess || row.process || "").trim(),
+  )
     ? "CUT"
     : row.overviewProcess || row.process,
   deptName: row.process,
@@ -99,6 +101,7 @@ const toLot = (row) => ({
 
   ageDays: nullableNumber(row.ageDays),
   idleDays: nullableNumber(row.idleDays),
+  maxIdle: nullableNumber(row.maxIdle),
   lateDays: null,
   level: nullableNumber(row.ageLevel),
 
@@ -155,12 +158,6 @@ async function getOverviewData(asOf) {
     });
   overviewCache = entry;
   return entry.promise;
-}
-
-// Legacy helper kept for the IGM rollback path (see the comment on the imports).
-// eslint-disable-next-line no-unused-vars
-async function openRowsAuditFilter(audit) {
-  return audit ? "" : "AND s.IsDuplicate = 0";
 }
 
 export async function getSummary(_audit) {
@@ -292,12 +289,17 @@ export async function getLots({ level, q, audit: _audit } = {}) {
     );
   }
 
-  rows.sort(
-    (a, b) =>
+  rows.sort((a, b) => {
+    const aNoStyle = a.deptId === "Material Issue" && !a.style ? 1 : 0;
+    const bNoStyle = b.deptId === "Material Issue" && !b.style ? 1 : 0;
+
+    return (
+      aNoStyle - bNoStyle ||
       (b.level ?? -1) - (a.level ?? -1) ||
       (b.ageDays ?? -1) - (a.ageDays ?? -1) ||
-      (b.idleDays ?? -1) - (a.idleDays ?? -1),
-  );
+      (b.idleDays ?? -1) - (a.idleDays ?? -1)
+    );
+  });
 
   return { asOf, rows };
 }
@@ -544,13 +546,25 @@ export async function getStyleDetail(style, wo = null) {
     };
   });
 
-  updateFlowConnections(flow, asOf);
+  const startedNodes = flow
+    .filter((node) => node.kind !== "issue" && node.firstSwipeDate)
+    .sort((a, b) => a.firstSwipeDate.localeCompare(b.firstSwipeDate));
+
+  let startedIndex = 0;
+
+  const orderedFlow = flow.map((node) =>
+    node.kind !== "issue" && node.firstSwipeDate
+      ? startedNodes[startedIndex++]
+      : node,
+  );
+
+  updateFlowConnections(orderedFlow, asOf);
 
   return {
     asOf,
     lot: current,
     sittingIn: current.deptName,
-    flow,
+    flow: orderedFlow,
     npl,
   };
 }

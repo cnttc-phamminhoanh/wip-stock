@@ -44,7 +44,7 @@ export async function loadSnapshotOverview() {
            d.iss_date AS issueDate,
            CASE WHEN activity.id IS NULL THEN d.iss_date ELSE activity.fst_date END AS stageStartDate,
            activity.lst_date AS lastSwipeDate,
-           d.age AS ageDays, activity.idle AS idleDays,
+           d.age AS ageDays, activity.idle AS idleDays, activity.max_idle AS maxIdle,
            activity.qty_in AS inputQty, activity.qty_out AS outputQty, activity.qty_rem AS pendingQty,
            activity.is_cur AS isCurrent, activity.proc_done AS processDone, d.wo_done AS woDone,
            d.status, d.stock_sync AS stockSync, d.ig_sync AS igSync, d.synced_at AS syncedAt
@@ -56,7 +56,7 @@ export async function loadSnapshotOverview() {
       WHERE x.mo_no = d.mo_no AND x.wo = d.wo
         AND (x.item_code = d.item_code OR (x.item_code IS NULL AND d.item_code IS NULL))
         AND (x.fst_date IS NOT NULL OR x.lst_date IS NOT NULL OR x.lst_time IS NOT NULL)
-        ORDER BY x.is_cur DESC, x.lst_time DESC, x.lst_date DESC, x.fst_date DESC, x.id
+        ORDER BY CASE WHEN x.is_act = 1 AND x.fst_date IS NOT NULL THEN 0 ELSE 1 END, x.lst_time DESC, x.lst_date DESC, x.fst_date DESC, x.id
     ) activity
       OUTER APPLY (
           SELECT TOP 1 x.proc_name
