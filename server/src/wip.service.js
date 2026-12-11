@@ -69,7 +69,7 @@ const nullableNumber = (value) => (value == null ? null : Number(value));
 const toLot = (row) => ({
   stockId: nullableNumber(row.stockId),
   mo: row.mo,
-  deptId: /^cut(?:$|[ #\-])/i.test(
+  deptId: /^cut(?:$|[ #-])/i.test(
     String(row.overviewProcess || row.process || "").trim(),
   )
     ? "CUT"
@@ -84,7 +84,6 @@ const toLot = (row) => ({
   buyer: row.buyer,
   familyCode: null,
   productType: row.productType,
-  maxIdle: nullableNumber(row.maxIdle),
 
   qty: nullableNumber(row.qty),
   unit: row.unit,
@@ -161,9 +160,6 @@ async function getOverviewData(asOf) {
   return entry.promise;
 }
 
-async function openRowsAuditFilter(audit) {
-  return audit ? "" : "AND s.IsDuplicate = 0";
-}
 
 export async function getSummary(_audit) {
   const asOf = await getAsOf();
