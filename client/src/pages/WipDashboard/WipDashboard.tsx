@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { useSearchParams } from "react-router-dom";
 
 import type { WipLot } from "@/types/api";
-import { LEVELS, money, num } from "@/constants/wip";
+import { LEVELS, money } from "@/constants/wip";
 import AppHeader from '@/components/AppHeader';
 import { T } from "@/constants/wipLabels";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -153,8 +153,6 @@ const WipDashboard = () => {
       ),
     [groups],
   );
-  const rowsQty = rows.reduce((sum, lot) => sum + lot.qty, 0);
-
   const rowsStyleCount = new Set(rows.map((lot) => lot.style).filter(Boolean))
     .size;
 

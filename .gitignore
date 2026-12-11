@@ -28,3 +28,8 @@ npm-debug.log*
 # OS files
 .DS_Store
 Thumbs.db
+
+deploy/
+db/
+DEPLOY.md
+README.md

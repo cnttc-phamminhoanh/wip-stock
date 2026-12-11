@@ -4,6 +4,8 @@ import {
   outsourcingQuantities,
 } from "./wip-outsourcing.service.js";
 import { getPool, sql } from "./db.js";
+// Kept for the legacy IGM rollback path described just below.
+// eslint-disable-next-line no-unused-vars
 import { openQueryLiteral } from "./report-scope.js";
 // Legacy IGM rollback: restore this import and uncomment the two legacy sections;
 // remove the loadOverviewData/getTimelineData aliases from the snapshot import.
@@ -163,7 +165,7 @@ async function openRowsAuditFilter(audit) {
   return audit ? "" : "AND s.IsDuplicate = 0";
 }
 
-export async function getSummary(audit) {
+export async function getSummary(_audit) {
   const asOf = await getAsOf();
   const rows = (await getOverviewData(asOf)).map(toLot);
 
@@ -269,7 +271,7 @@ export async function getSummary(audit) {
   };
 }
 
-export async function getLots({ level, q, audit } = {}) {
+export async function getLots({ level, q, audit: _audit } = {}) {
   const asOf = await getAsOf();
   let rows = (await getOverviewData(asOf)).map(toLot);
 
@@ -567,7 +569,7 @@ export async function getStyleDetail(style, wo = null) {
   };
 }
 
-function buildFlow(current, timeline, history = [], asOf) {
+function buildFlow(current, timeline, history = [], _asOf) {
   const nodes = [
     {
       key: "issue",
