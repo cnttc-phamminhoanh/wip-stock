@@ -28,12 +28,19 @@ export async function updateRemark({ wo, process, remark, user }) {
       ? await overviewCache.promise
       : await getOverviewData(await getAsOf());
   const current = rows.find((row) => row.wo === wo && row.process === process);
-  if (!current || process === "UNCLASSIFIED" || process === "Material Issue") {
+  if (!current || !current.wo || process === "UNCLASSIFIED") {
     const error = new Error("WO or Process not found in current WIP");
     error.status = 404;
     error.code = "NOT_FOUND";
     throw error;
   }
+
+  const isMaterialIssue = process === "Material Issue";
+
+  const idleDays = isMaterialIssue
+    ? dayDiff(current.issueDate, await getAsOf())
+    : current.idleDays;
+
   const pool = await getPool();
   const result = await pool
     .request()
@@ -41,7 +48,7 @@ export async function updateRemark({ wo, process, remark, user }) {
     .input("wo", sql.VarChar(100), current.wo)
     .input("process", sql.NVarChar(100), current.process)
     .input("stepNo", sql.Int, current.stepNo ?? null)
-    .input("idleDays", sql.Int, current.idleDays ?? null)
+    .input("idleDays", sql.Int, idleDays ?? null)
     .input("lastSwipeDate", sql.Date, current.lastSwipeDate ?? null)
     .input("remark", sql.NVarChar(1000), remark)
     .input("user", sql.NVarChar(100), user).query(`
@@ -160,6 +167,46 @@ async function getOverviewData(asOf) {
   return entry.promise;
 }
 
+const WIP_REMAINING_CTE = `
+    ;with wo_data as (
+        select mo_no,wo,max(wo_qty) as wo_qty,
+               max(wip_end_qty) as wip_end_qty,
+               min(cast(isnull(wo_done,0) as int)) as wo_done
+        from dbo.bi_wip_stock
+        where is_ov = 1
+        group by mo_no,wo
+    ),
+    mo_rate as (
+        select mo_no,
+               case
+                   when min(wo_done) = 1 then 0
+                   when mo_no not like 'MOGIB%' then 1
+                   when sum(case when isnull(wo_qty,0) <= 0 then 1 else 0 end) > 0 then 1
+                   else sum(case
+                       when wo_done = 1 then 0
+                       when isnull(wip_end_qty,0) <= 0 then wo_qty
+                       when wip_end_qty >= wo_qty * 0.9 then 0
+                       else wo_qty - wip_end_qty
+                   end) * 1.0 / nullif(sum(wo_qty),0)
+               end as remaining_rate
+        from wo_data
+        group by mo_no
+    )
+`;
+
+async function getMoRemainingRate(mo) {
+  const pool = await getPool();
+
+  const result = await pool.request().input("mo", sql.VarChar(50), mo).query(`
+      ${WIP_REMAINING_CTE}
+      select remaining_rate
+      from mo_rate
+      where mo_no = @mo
+    `);
+
+  return Number(result.recordset[0]?.remaining_rate ?? 1);
+}
+
 export async function getSummary(_audit) {
   const asOf = await getAsOf();
   const rows = (await getOverviewData(asOf)).map(toLot);
@@ -172,28 +219,21 @@ export async function getSummary(_audit) {
   const pool = await getPool();
 
   const stockResult = await pool.request().input("asOf", sql.Date, asOf).query(`
-      ;with completed_mo as (
-          select mo_no
-          from dbo.bi_wip_data
-          where is_ov = 1
-          group by mo_no
-          having min(cast(isnull(wo_done,0) as int)) = 1
+      ${WIP_REMAINING_CTE},
+      stock_value as (
+          select datediff(day,s.made_lot_date,@asOf) as age,
+                s.end_usd * isnull(m.remaining_rate,1) as usd
+          from dbo.bi_stock s
+          left join mo_rate m on m.mo_no = s.mo_no
+          where s.st_name = 'WIP'
       )
       select
-          sum(case when datediff(day,s.made_lot_date,@asOf) <= 14
-              then s.end_usd else 0 end) as green,
-          sum(case when datediff(day,s.made_lot_date,@asOf) between 15 and 21
-              then s.end_usd else 0 end) as yellow,
-          sum(case when datediff(day,s.made_lot_date,@asOf) between 22 and 28
-              then s.end_usd else 0 end) as orange,
-          sum(case when datediff(day,s.made_lot_date,@asOf) >= 29
-              then s.end_usd else 0 end) as red,
-          sum(s.end_usd) as totalUsd
-      from dbo.bi_stock s
-      where s.st_name = 'WIP'
-      and not exists (
-          select 1 from completed_mo c where c.mo_no = s.mo_no
-      )
+          sum(case when age <= 14 then usd else 0 end) as green,
+          sum(case when age between 15 and 21 then usd else 0 end) as yellow,
+          sum(case when age between 22 and 28 then usd else 0 end) as orange,
+          sum(case when age >= 29 then usd else 0 end) as red,
+          sum(usd) as totalUsd
+      from stock_value
   `);
 
   const stockValue = stockResult.recordset[0];
@@ -304,7 +344,7 @@ export async function getLots({ level, q, audit: _audit } = {}) {
   return { asOf, rows };
 }
 
-async function getNplData(mo, current) {
+async function getNplData(mo, current, remainingRate = 1) {
   const pool = await getPool();
 
   const result = await pool.request().input("mo", sql.VarChar(50), mo).query(`
@@ -327,7 +367,7 @@ async function getNplData(mo, current) {
     lotNo: r.lotNo,
     unit: r.unit,
     qty: number(r.qty),
-    amount: number(r.amount),
+    amount: number(r.amount) * remainingRate,
   }));
 
   return {
@@ -379,10 +419,11 @@ export async function getStyleDetail(style, wo = null) {
   }
 
   const current = matches[0];
+  const remainingRate = await getMoRemainingRate(current.mo);
 
   const [timeline, npl, outsourcedProcesses] = await Promise.all([
     getTimelineData(current.wo, current.mo),
-    getNplData(current.mo, current),
+    getNplData(current.mo, current, remainingRate),
     getOutsourcedProcesses(current.mo, current.wo),
   ]);
 
@@ -395,8 +436,27 @@ export async function getStyleDetail(style, wo = null) {
       ?.outsourceEndDate ?? null;
 
   // Infer resolved episodes in memory. A detail GET never updates history tables.
+  const firstProductionDate =
+    timeline
+      .map((row) => row.firstDate)
+      .filter(Boolean)
+      .sort()[0] ?? null;
+
   const history = (await getBottleneckHistory(current.wo)).map((log) => {
     if (log.resolvedDate) return log;
+
+    if (log.process === "Material Issue") {
+      return firstProductionDate
+        ? {
+            ...log,
+            resolvedDate: firstProductionDate,
+            idleDays: Math.max(
+              dayDiff(current.issueDate, firstProductionDate) ?? 0,
+              0,
+            ),
+          }
+        : log;
+    }
     const dates = (
       timeline.find(
         (row) =>
@@ -562,14 +622,33 @@ export async function getStyleDetail(style, wo = null) {
 
   return {
     asOf,
-    lot: current,
+    lot: {
+      ...current,
+      moWipValue:
+        current.moWipValue == null ? null : current.moWipValue * remainingRate,
+    },
     sittingIn: current.deptName,
     flow: orderedFlow,
     npl,
   };
 }
 
-function buildFlow(current, timeline, history = [], _asOf) {
+function buildFlow(current, timeline, history = [], asOf) {
+  const issueLogs = history.filter((h) => h.process === "Material Issue");
+
+  const issueLog = issueLogs[0] ?? null;
+
+  const firstProductionDate =
+    timeline
+      .map((row) => row.firstDate)
+      .filter(Boolean)
+      .sort()[0] ?? null;
+
+  const issueIdleDays = Math.max(
+    dayDiff(current.issueDate, firstProductionDate ?? asOf) ?? 0,
+    0,
+  );
+
   const nodes = [
     {
       key: "issue",
@@ -577,11 +656,20 @@ function buildFlow(current, timeline, history = [], _asOf) {
       label: "Material issue",
       date: current.issueDate,
       gapDays: null,
-      blockedDays: null,
-      reason: null,
-      note: null,
+      idleDays: issueIdleDays,
+      blockedDays:
+        !firstProductionDate && issueIdleDays > WIP_BLOCK_MIN_DAYS
+          ? issueIdleDays
+          : null,
+      maxIdle: firstProductionDate ? issueIdleDays : 0,
+      reason: issueLog?.remark ?? null,
+      remarkIdleDays: issueLog?.idleDays ?? null,
+      remarkDate: issueLog?.createdAt ?? null,
+      remarkBy: issueLog?.createdBy ?? null,
+      note: issueLog?.remark ?? null,
       stepName: null,
       lastSwipeDate: null,
+      history: issueLogs,
     },
   ];
 

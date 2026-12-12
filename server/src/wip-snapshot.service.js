@@ -1,26 +1,55 @@
-import { getPool, sql } from './db.js';
-import { moScope, RDS_LINK } from './report-scope.js';
+import { getPool, sql } from "./db.js";
+import { moScope, RDS_LINK } from "./report-scope.js";
 
 // Names used by the snapshot; retain compatibility with older remark records.
 export function snapshotProcess(value) {
-  const key = String(value || '').trim().toUpperCase();
-  return ({
-    'CUT#CUT': 'Cut - before print & emb', CUT: 'Cut - before print & emb',
-    PRINT: 'Print', PRI: 'Print', EMB: 'Embroidery',
-    SEW: 'Sew', SOCK: 'Sock', SOCKS: 'Sock', PACKING: 'Packing',
-    'FIN#FINISHING': 'Finishing',
-  })[key] || (/^EMB-[A-Z]$/.test(key) ? 'Embroidery' : String(value || '').trim());
+  const key = String(value || "")
+    .trim()
+    .toUpperCase();
+  return (
+    {
+      "CUT#CUT": "Cut - before print & emb",
+      CUT: "Cut - before print & emb",
+      PRINT: "Print",
+      PRI: "Print",
+      EMB: "Embroidery",
+      SEW: "Sew",
+      SOCK: "Sock",
+      SOCKS: "Sock",
+      PACKING: "Packing",
+      "FIN#FINISHING": "Finishing",
+    }[key] ||
+    (/^EMB-[A-Z]$/.test(key) ? "Embroidery" : String(value || "").trim())
+  );
 }
 
-const dateOnly = value => value ? new Date(value).toISOString().slice(0, 10) : null;
-const normalizedStyle = value => String(value || '').replace(/\s+/g, '').toUpperCase();
+const dateOnly = (value) =>
+  value ? new Date(value).toISOString().slice(0, 10) : null;
+const normalizedStyle = (value) =>
+  String(value || "")
+    .replace(/\s+/g, "")
+    .toUpperCase();
 
 export function resolveSnapshotUnit(moUnits, style) {
-  const units = [...new Set(moUnits.map(row => row.unit).filter(Boolean))];
+  const units = [...new Set(moUnits.map((row) => row.unit).filter(Boolean))];
   if (units.length === 1) return units[0];
-  const matches = moUnits.filter(row => row.style && normalizedStyle(style).startsWith(normalizedStyle(row.style)));
-  const longest = Math.max(0, ...matches.map(row => normalizedStyle(row.style).length));
-  const matchedUnits = [...new Set(matches.filter(row => normalizedStyle(row.style).length === longest).map(row => row.unit).filter(Boolean))];
+  const matches = moUnits.filter(
+    (row) =>
+      row.style &&
+      normalizedStyle(style).startsWith(normalizedStyle(row.style)),
+  );
+  const longest = Math.max(
+    0,
+    ...matches.map((row) => normalizedStyle(row.style).length),
+  );
+  const matchedUnits = [
+    ...new Set(
+      matches
+        .filter((row) => normalizedStyle(row.style).length === longest)
+        .map((row) => row.unit)
+        .filter(Boolean),
+    ),
+  ];
   return matchedUnits.length === 1 ? matchedUnits[0] : null;
 }
 
@@ -43,16 +72,19 @@ export async function loadSnapshotOverview() {
           activity.seq, activity.smv, activity.step_no AS stepNo, activity.step_name AS stepName,
            d.iss_date AS issueDate,
            CASE WHEN activity.id IS NULL THEN d.iss_date ELSE activity.fst_date END AS stageStartDate,
-           activity.lst_date AS lastSwipeDate,
-           d.age AS ageDays, activity.idle AS idleDays, activity.max_idle AS maxIdle,
-           activity.qty_in AS inputQty, activity.qty_out AS outputQty, activity.qty_rem AS pendingQty,
+           activity.lst_date AS lastSwipeDate, d.age AS ageDays, 
+           CASE
+                WHEN activity.id IS NULL AND d.iss_date IS NOT NULL THEN DATEDIFF(DAY,d.iss_date,GETDATE())
+                ELSE activity.idle
+            END AS idleDays,
+           activity.max_idle AS maxIdle, activity.qty_in AS inputQty, activity.qty_out AS outputQty, activity.qty_rem AS pendingQty,
            activity.is_cur AS isCurrent, activity.proc_done AS processDone, d.wo_done AS woDone,
            d.status, d.stock_sync AS stockSync, d.ig_sync AS igSync, d.synced_at AS syncedAt
-    FROM dbo.bi_wip_data d
+    FROM dbo.bi_wip_stock d
     OUTER APPLY (
       -- Routing alone is not production activity. Require a recorded swipe
       -- within the same MO/item/WO before assigning a production process.
-      SELECT TOP 1 x.* FROM dbo.bi_wip_data x
+      SELECT TOP 1 x.* FROM dbo.bi_wip_stock x
       WHERE x.mo_no = d.mo_no AND x.wo = d.wo
         AND (x.item_code = d.item_code OR (x.item_code IS NULL AND d.item_code IS NULL))
         AND (x.fst_date IS NOT NULL OR x.lst_date IS NOT NULL OR x.lst_time IS NOT NULL)
@@ -60,7 +92,7 @@ export async function loadSnapshotOverview() {
     ) activity
       OUTER APPLY (
           SELECT TOP 1 x.proc_name
-          FROM dbo.bi_wip_data x
+          FROM dbo.bi_wip_stock x
           WHERE x.mo_no = d.mo_no AND x.wo = d.wo
             AND (x.item_code = d.item_code OR (x.item_code IS NULL AND d.item_code IS NULL))
             AND x.seq < activity.seq
@@ -76,7 +108,7 @@ export async function loadSnapshotOverview() {
     ORDER BY d.age DESC, activity.idle DESC, d.mo_no, d.wo, d.id;
   `);
   const rows = result.recordset;
-  const mos = [...new Set(rows.map(row => row.mo).filter(Boolean))];
+  const mos = [...new Set(rows.map((row) => row.mo).filter(Boolean))];
   const unitsByMo = new Map();
   const valuesByMo = new Map();
   const crdByMo = new Map();
@@ -104,10 +136,16 @@ export async function loadSnapshotOverview() {
       ');
     `);
     for (const row of enrichment.recordsets[0]) {
-      const list = unitsByMo.get(row.mo) || []; list.push(row); unitsByMo.set(row.mo, list);
+      const list = unitsByMo.get(row.mo) || [];
+      list.push(row);
+      unitsByMo.set(row.mo, list);
     }
-    enrichment.recordsets[1].forEach(row => valuesByMo.set(row.mo, row.value));
-    enrichment.recordsets[2].forEach(row => crdByMo.set(row.mo, dateOnly(row.crd)));
+    enrichment.recordsets[1].forEach((row) =>
+      valuesByMo.set(row.mo, row.value),
+    );
+    enrichment.recordsets[2].forEach((row) =>
+      crdByMo.set(row.mo, dateOnly(row.crd)),
+    );
   }
   // A single read of remark history, bounded to WOs in the current snapshot.
   const remarks = await pool.request().query(`
@@ -115,13 +153,17 @@ export async function loadSnapshotOverview() {
            h.remark, h.created_by AS remarkBy, h.created_at AS remarkDate
     FROM dbo.bi_wip_bottleneck_history h
     WHERE h.resolved_date IS NULL AND EXISTS (
-      SELECT 1 FROM dbo.bi_wip_data d WHERE d.wo = h.wrk_order AND d.is_ov = 1
+      SELECT 1 FROM dbo.bi_wip_stock d WHERE d.wo = h.wrk_order AND d.is_ov = 1
     ) ORDER BY h.created_at DESC, h.id DESC;
   `);
-  return rows.map(row => {
-    const remark = remarks.recordset.find(h => h.wo === row.wo &&
-      snapshotProcess(h.process).toUpperCase() === row.process.toUpperCase() &&
-      dateOnly(h.lastSwipeDate) === dateOnly(row.lastSwipeDate));
+  return rows.map((row) => {
+    const remark = remarks.recordset.find(
+      (h) =>
+        h.wo === row.wo &&
+        snapshotProcess(h.process).toUpperCase() ===
+          row.process.toUpperCase() &&
+        dateOnly(h.lastSwipeDate) === dateOnly(row.lastSwipeDate),
+    );
     const age = row.ageDays;
     return {
       ...row,
@@ -130,28 +172,50 @@ export async function loadSnapshotOverview() {
       crd: crdByMo.get(row.mo) ?? null,
       unit: resolveSnapshotUnit(unitsByMo.get(row.mo) || [], row.style),
       moWipValue: valuesByMo.get(row.mo) ?? null,
-      issueDate: dateOnly(row.issueDate), stageStartDate: dateOnly(row.stageStartDate), lastSwipeDate: dateOnly(row.lastSwipeDate),
-      ageLevel: age == null || age < 0 ? null : age >= 29 ? 3 : age >= 22 ? 2 : age >= 15 ? 1 : 0,
-      remark: remark?.remark ?? null, remarkBy: remark?.remarkBy ?? null, remarkDate: remark?.remarkDate ?? null,
+      issueDate: dateOnly(row.issueDate),
+      stageStartDate: dateOnly(row.stageStartDate),
+      lastSwipeDate: dateOnly(row.lastSwipeDate),
+      ageLevel:
+        age == null || age < 0
+          ? null
+          : age >= 29
+            ? 3
+            : age >= 22
+              ? 2
+              : age >= 15
+                ? 1
+                : 0,
+      remark: remark?.remark ?? null,
+      remarkBy: remark?.remarkBy ?? null,
+      remarkDate: remark?.remarkDate ?? null,
     };
   });
 }
 
 export async function loadSnapshotTimeline(wo, mo) {
   const pool = await getPool();
-  const result = await pool.request().input('wo', sql.VarChar(100), wo).input('mo', sql.VarChar(50), mo).query(`
+  const result = await pool
+    .request()
+    .input("wo", sql.VarChar(100), wo)
+    .input("mo", sql.VarChar(50), mo).query(`
     SELECT proc_name AS process, seq, step_no AS stepNo, st_date AS startDate, fst_date AS firstDate, lst_date AS lastDate, end_date AS endDate, 
            transfer_qty AS transferQty, transfer_date AS transferDate, outsource_end_date AS outsourceEndDate,
            qty_in AS inputQty, qty_out AS completedQty, qty_rem AS remainingQty, idle AS idleDays, max_idle AS maxIdle, idle_fr AS idleFrom, idle_to AS idleTo,
            gap AS gapDays, swipe_dates AS swipeDates, is_cur AS isCurrent, proc_done AS processDone, has_data AS hasData, status, synced_at AS syncedAt
-    FROM dbo.bi_wip_data
+    FROM dbo.bi_wip_stock
     WHERE wo = @wo AND mo_no = @mo AND NULLIF(LTRIM(RTRIM(proc_name)), '') IS NOT NULL
     ORDER BY CASE WHEN seq IS NULL THEN 1 ELSE 0 END, seq, id;
   `);
-  return result.recordset.map(row => ({ ...row,
-    process: row.process.trim(), startDate: dateOnly(row.startDate),
-    firstDate: dateOnly(row.firstDate), lastDate: dateOnly(row.lastDate),
-    endDate: dateOnly(row.endDate), transferDate: dateOnly(row.transferDate), outsourceEndDate: dateOnly(row.outsourceEndDate),
-    idleFrom: dateOnly(row.idleFrom), idleTo: dateOnly(row.idleTo),
+  return result.recordset.map((row) => ({
+    ...row,
+    process: row.process.trim(),
+    startDate: dateOnly(row.startDate),
+    firstDate: dateOnly(row.firstDate),
+    lastDate: dateOnly(row.lastDate),
+    endDate: dateOnly(row.endDate),
+    transferDate: dateOnly(row.transferDate),
+    outsourceEndDate: dateOnly(row.outsourceEndDate),
+    idleFrom: dateOnly(row.idleFrom),
+    idleTo: dateOnly(row.idleTo),
   }));
 }

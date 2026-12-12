@@ -37,6 +37,12 @@ const Chevron = ({ dir = "right" }: { dir?: "left" | "right" }) => (
 const getBlockedDays = (lot: WipLot) => {
   if (lot.isOutsourced) return null;
 
+  if (lot.deptId === "Material Issue") {
+    return (lot.idleDays ?? 0) > WIP_BLOCK_MIN_DAYS
+      ? lot.idleDays
+      : null;
+  }
+
   const isBlocked =
     !lot.processDone &&
     (lot.pendingQty ?? 0) > 0 &&
@@ -254,8 +260,7 @@ const StageBlock = ({
                 className="c-remark"
                 onClick={(event) => event.stopPropagation()}
               >
-                {lot.wo &&
-                !["UNCLASSIFIED", "Material Issue"].includes(lot.deptId) ? (
+                {lot.wo && lot.deptId !== "UNCLASSIFIED" ? (
                   <RemarkCell
                     value={lot.remark ?? ""}
                     saving={remarkMutation.isPending}
