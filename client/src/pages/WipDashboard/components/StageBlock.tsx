@@ -17,6 +17,7 @@ interface StageBlockProps {
   pageSize: number;
   asOf: string;
   onPage: (page: number) => void;
+  onOpenDetail: () => void;
 }
 
 const Chevron = ({ dir = "right" }: { dir?: "left" | "right" }) => (
@@ -77,6 +78,7 @@ const StageBlock = ({
   pageSize,
   asOf,
   onPage,
+  onOpenDetail,
 }: StageBlockProps) => {
   const navigate = useNavigate();
   const remarkMutation = useSaveRemark();
@@ -114,7 +116,9 @@ const StageBlock = ({
 
   const open = (lot: WipLot) => {
     const url = detailUrl(lot);
-    if (url) navigate(url);
+    if (!url) return;
+    onOpenDetail();
+    navigate(url);
   };
 
   return (
@@ -163,18 +167,18 @@ const StageBlock = ({
 
       <table className="dept">
         <colgroup>
-          <col style={{ width: "16%" }} />
-          <col style={{ width: "7%" }} />
+          <col style={{ width: "14%" }} />
+          <col style={{ width: "6%" }} />
           <col style={{ width: "7%" }} />
           <col style={{ width: "7%" }} />
           <col style={{ width: "6%" }} />
-          <col style={{ width: "7%" }} />
+          <col style={{ width: "6%" }} />
           <col style={{ width: "7%" }} />
           <col style={{ width: "7%" }} />
           <col style={{ width: "10%" }} />
           <col style={{ width: "5%" }} />
-          <col style={{ width: "4%" }} />
-          <col style={{ width: "11%" }} />
+          <col style={{ width: "5%" }} />
+          <col style={{ width: "14%" }} />
           <col style={{ width: "6%" }} />
         </colgroup>
         <thead>
@@ -212,7 +216,12 @@ const StageBlock = ({
                     to={detailUrl(lot)!}
                     className="cell-style"
                     aria-label={`Open ${lot.style} - ${lot.wo}`}
-                    onClick={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+                        onOpenDetail();
+                      }
+                    }}
                   >
                     <b>
                       {lot.style}

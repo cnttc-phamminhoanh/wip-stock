@@ -56,6 +56,7 @@ export interface WipStageSummary {
 
 export interface WipSummary {
   asOf: string;
+  syncedAt: string | null;
   buckets: WipBucket[];
   stages: WipStageSummary[];
   dupCount: number;
@@ -89,6 +90,7 @@ export interface WipLot {
   stageStartDate: string | null;
   lastSwipeDate: string | null;
   lastestDate: string | null;
+  syncedAt: string | null;
   shipDate: string | null;
   crd: string | null;
 

@@ -29,7 +29,7 @@ const StyleDetailPage = () => {
 
   return (
     <div className="app">
-      <AppHeader updatedAt={detailQuery.dataUpdatedAt} />
+      <AppHeader syncedAt={data?.lot.syncedAt} />
 
       <main className="main detail-main">
         {detailQuery.isLoading ? <DataLoader /> : null}

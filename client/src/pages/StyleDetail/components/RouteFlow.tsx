@@ -221,13 +221,13 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
         <span className="fr-no">{String(index + 1).padStart(2, "0")}</span>
 
         {isDone ? (
-          <span className="fr-badge">
+          <span className={isIssue ? "fr-badge is-issue" : "fr-badge"}>
             <CheckIcon />
           </span>
         ) : null}
       </span>
 
-      <span className="fr-name">{isIssue ? T.materialIssue : node.label}</span>
+      <span className="fr-name">{node.label}</span>
 
       <div className="fr-date">
         {isIssue ? (
