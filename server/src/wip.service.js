@@ -91,6 +91,7 @@ const toLot = (row) => ({
   buyer: row.buyer,
   familyCode: null,
   productType: row.productType,
+  isPackingOnly: Boolean(row.isPackingOnly),
 
   qty: nullableNumber(row.qty),
   unit: row.unit,
@@ -225,14 +226,15 @@ export async function getSummary(_audit) {
                 s.end_usd * isnull(m.remaining_rate,1) as usd
           from dbo.bi_stock s
           left join mo_rate m on m.mo_no = s.mo_no
-          where s.st_name = 'WIP'
+          where s.st_name = 'WIP' and isnull(s.mo_no,'') not like '%W%'
       )
       select
           sum(case when age <= 14 then usd else 0 end) as green,
           sum(case when age between 15 and 21 then usd else 0 end) as yellow,
           sum(case when age between 22 and 28 then usd else 0 end) as orange,
           sum(case when age >= 29 then usd else 0 end) as red,
-          sum(usd) as totalUsd
+          sum(usd) as totalUsd,
+          (select max(synced_at) from dbo.bi_wip_stock) as syncedAt
       from stock_value
   `);
 
@@ -298,6 +300,7 @@ export async function getSummary(_audit) {
 
   return {
     asOf,
+    syncedAt: stockValue.syncedAt ?? null,
     buckets,
     stages,
     dupCount: 0,
@@ -580,19 +583,22 @@ export async function getStyleDetail(style, wo = null) {
       plannedRemainingQty,
 
       processDone,
-      kind: processDone
-        ? "done"
-        : isSewOutsourced && combinedStartDate
-          ? node.isCurrent
-            ? "now"
-            : "started"
-          : node.kind === "done"
-            ? node.isCurrent
-              ? "now"
-              : node.firstSwipeDate
-                ? "started"
-                : "todo"
-            : node.kind,
+      kind:
+        node.kind === "issue"
+          ? "issue"
+          : processDone
+            ? "done"
+            : isSewOutsourced && combinedStartDate
+              ? node.isCurrent
+                ? "now"
+                : "started"
+              : node.kind === "done"
+                ? node.isCurrent
+                  ? "now"
+                  : node.firstSwipeDate
+                    ? "started"
+                    : "todo"
+                : node.kind,
 
       blockedDays: inHouseCompleted ? null : node.blockedDays,
 
@@ -653,12 +659,18 @@ function buildFlow(current, timeline, history = [], asOf) {
     {
       key: "issue",
       kind: "issue",
-      label: "Material issue",
+      isCurrent: false,
+      processDone: Boolean(current.issueDate),
+      label: current.isPackingOnly
+        ? "Packing Material Issue"
+        : "Material issue",
       date: current.issueDate,
       gapDays: null,
       idleDays: issueIdleDays,
       blockedDays:
-        !firstProductionDate && issueIdleDays > WIP_BLOCK_MIN_DAYS
+        !current.isPackingOnly &&
+        !firstProductionDate &&
+        issueIdleDays > WIP_BLOCK_MIN_DAYS
           ? issueIdleDays
           : null,
       maxIdle: firstProductionDate ? issueIdleDays : 0,
@@ -688,9 +700,23 @@ function buildFlow(current, timeline, history = [], asOf) {
   );
 
   orderedTimeline.forEach((row) => {
-    const isCurrent = Boolean(row.isCurrent);
+    const isPackingWaiting = Boolean(
+      current.isPackingOnly &&
+      current.issueDate &&
+      row.process.trim().toUpperCase() === "PACKING" &&
+      !row.firstDate &&
+      !row.lastDate &&
+      !row.processDone,
+    );
+
+    const isCurrent = Boolean(row.isCurrent) || isPackingWaiting;
     const woQty = nullableNumber(current.qty);
     const completedQty = nullableNumber(row.completedQty);
+
+    const idleDays = isPackingWaiting
+      ? issueIdleDays
+      : nullableNumber(row.idleDays);
+
     const plannedRemainingQty =
       woQty !== null && woQty > 0 && completedQty !== null
         ? Math.max(woQty - completedQty, 0)
@@ -706,7 +732,7 @@ function buildFlow(current, timeline, history = [], asOf) {
         (h) =>
           h.resolvedDate == null &&
           h.lastSwipeDate === row.lastDate &&
-          row.remainingQty > 0,
+          (row.remainingQty > 0 || isPackingWaiting),
       ) || null;
 
     const maxLog =
@@ -746,17 +772,16 @@ function buildFlow(current, timeline, history = [], asOf) {
       plannedRemainingQty,
       woQty,
 
-      idleDays: nullableNumber(row.idleDays),
-
+      idleDays,
       maxIdle: nullableNumber(row.maxIdle),
       idleFrom: row.idleFrom ?? null,
       idleTo: row.idleTo ?? null,
 
       blockedDays:
         !row.processDone &&
-        row.remainingQty > 0 &&
-        row.idleDays > WIP_BLOCK_MIN_DAYS
-          ? row.idleDays
+        (row.remainingQty > 0 || isPackingWaiting) &&
+        idleDays > WIP_BLOCK_MIN_DAYS
+          ? idleDays
           : null,
       reason: displayLog?.remark ?? null,
       remarkIdleDays: nullableNumber(displayLog?.idleDays),

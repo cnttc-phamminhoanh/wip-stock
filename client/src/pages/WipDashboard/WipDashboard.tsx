@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSearchParams } from "react-router-dom";
@@ -20,6 +20,12 @@ import {
 } from "./hooks/useWipDashboard";
 
 const PAGE_SIZES = [5, 10, 12, 20, 999];
+
+type DashboardView = {
+  scrollTop: number;
+  perStage: number;
+  pages: Record<string, number>;
+};
 
 const SearchIcon = () => (
   <svg
@@ -65,8 +71,16 @@ const WipDashboard = () => {
 
   const [draft, setDraft] = useState(query);
   const [exporting, setExporting] = useState(false);
-  const [perStage, setPerStage] = useState(() => process ? 12 : 5);
-  const [pages, setPages] = useState<Record<string, number>>({});
+  const [savedView] = useState<DashboardView | undefined>(
+    () => window.history.state?.wipDashboardView,
+  );
+  const [perStage, setPerStage] = useState(savedView?.perStage ?? (process ? 12 : 5));
+  const [pages, setPages] = useState<Record<string, number>>(savedView?.pages ?? {});
+  const stageGroupsRef = useRef<HTMLDivElement>(null);
+  const pendingScroll = useRef(savedView?.scrollTop);
+  const previousProcess = useRef(process);
+  const pageScope = JSON.stringify([level, query, process, audit, perStage]);
+  const previousPageScope = useRef(pageScope);
 
   useEffect(() => {
     setDraft(query);
@@ -74,6 +88,8 @@ const WipDashboard = () => {
 
   // A single department has more room; users can still choose another page size.
   useEffect(() => {
+    if (previousProcess.current === process) return;
+    previousProcess.current = process;
     setPerStage(process ? 12 : 5);
   }, [process]);
 
@@ -97,8 +113,10 @@ const WipDashboard = () => {
   }, [draft, query, setParams]);
 
   useEffect(() => {
+    if (previousPageScope.current === pageScope) return;
+    previousPageScope.current = pageScope;
     setPages({});
-  }, [level, query, process, audit, perStage]);
+  }, [pageScope]);
 
   const summaryQuery = useWipSummary(audit);
   const lotsQuery = useWipLots({
@@ -114,9 +132,9 @@ const WipDashboard = () => {
     const isSock = (id: string) => id.trim().toUpperCase().startsWith('SOC');
     const socks = stages.filter(stage => isSock(stage.id));
     const others = stages.filter(stage => !isSock(stage.id));
-    const cutIndex = others.findIndex(stage => ['CUT', 'CUT#CUT', 'CUTTING'].includes(stage.id.trim().toUpperCase()));
-    if (cutIndex < 0) return stages;
-    others.splice(cutIndex + 1, 0, ...socks);
+    const sewIndex = others.findIndex(stage => stage.id.trim().toUpperCase().startsWith('SEW'));
+    if (sewIndex < 0) return stages;
+    others.splice(sewIndex + 1, 0, ...socks);
     return others.map((stage, index) => ({ ...stage, seq: index + 1 }));
   }, [summary]);
 
@@ -203,6 +221,22 @@ const WipDashboard = () => {
   const isLoading = summaryQuery.isLoading || lotsQuery.isLoading;
   const isError = summaryQuery.isError || lotsQuery.isError;
 
+  useLayoutEffect(() => {
+    if (pendingScroll.current === undefined || !stageGroupsRef.current) return;
+    stageGroupsRef.current.scrollTop = pendingScroll.current;
+    pendingScroll.current = undefined;
+  }, [isLoading, isError]);
+
+  const saveDashboardView = () => {
+    if (!stageGroupsRef.current) return;
+    const wipDashboardView: DashboardView = {
+      scrollTop: stageGroupsRef.current.scrollTop,
+      perStage,
+      pages,
+    };
+    window.history.replaceState({ ...window.history.state, wipDashboardView }, "");
+  };
+
   const exportExcel = async () => {
     setExporting(true);
     try {
@@ -216,7 +250,7 @@ const WipDashboard = () => {
 
   return (
     <div className="app">
-      <AppHeader updatedAt={Math.min(summaryQuery.dataUpdatedAt, lotsQuery.dataUpdatedAt)} />
+      <AppHeader syncedAt={summary?.syncedAt} />
 
       <main className="main dashboard-main">
         {isLoading ? (
@@ -336,7 +370,7 @@ const WipDashboard = () => {
                 ) : null}
 
                 <div className="detail-body">
-                  <div className="stage-groups">
+                  <div className="stage-groups" ref={stageGroupsRef}>
                     {groups.length === 0 ? (
                       <div className="table-empty">
                         <b>{T.emptyTitle}</b>
@@ -355,6 +389,7 @@ const WipDashboard = () => {
                           page={pages[group.stage.id] ?? 1}
                           pageSize={perStage}
                           asOf={asOf}
+                          onOpenDetail={saveDashboardView}
                           onPage={(next) =>
                             setPages((prev) => ({
                               ...prev,

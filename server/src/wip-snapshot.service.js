@@ -59,19 +59,24 @@ export async function loadSnapshotOverview() {
     SELECT d.id AS stockId, d.mo_no AS mo, d.item_code AS itemCode, d.wo, d.style,
            d.cust_po AS po, d.buyer, d.product_type AS productType,
            d.cust_style AS customerStyle, d.wo_qty AS qty,
-           CASE WHEN activity.id IS NULL AND d.iss_date IS NOT NULL THEN 'Material Issue'
-                ELSE COALESCE(NULLIF(LTRIM(RTRIM(activity.proc_name)), ''), 'UNCLASSIFIED') END AS process,
-          CASE
-              WHEN UPPER(LTRIM(RTRIM(activity.proc_name))) = 'GISF'
-                OR UPPER(LTRIM(RTRIM(activity.proc_name))) LIKE 'WAREHOUSE%'
-              THEN COALESCE(previous_stage.proc_name,
-                  CASE WHEN d.iss_date IS NOT NULL THEN 'Material Issue' ELSE 'UNCLASSIFIED' END)
-              WHEN activity.id IS NULL AND d.iss_date IS NOT NULL THEN 'Material Issue'
-              ELSE COALESCE(NULLIF(LTRIM(RTRIM(activity.proc_name)), ''), 'UNCLASSIFIED')
-          END AS overviewProcess,
-          activity.seq, activity.smv, activity.step_no AS stepNo, activity.step_name AS stepName,
+           CASE
+                WHEN activity.id IS NULL AND d.iss_date IS NOT NULL AND route.isPackingOnly = 1 THEN 'Packing'
+                WHEN activity.id IS NULL AND d.iss_date IS NOT NULL THEN 'Material Issue'
+                ELSE COALESCE(NULLIF(LTRIM(RTRIM(activity.proc_name)), ''), 'UNCLASSIFIED')
+            END AS process,
+            CASE
+                WHEN activity.id IS NULL AND d.iss_date IS NOT NULL AND route.isPackingOnly = 1 THEN 'Packing'
+                WHEN UPPER(LTRIM(RTRIM(activity.proc_name))) = 'GISF'
+                  OR UPPER(LTRIM(RTRIM(activity.proc_name))) LIKE 'WAREHOUSE%'
+                THEN COALESCE(previous_stage.proc_name,
+                    CASE WHEN d.iss_date IS NOT NULL THEN 'Material Issue' ELSE 'UNCLASSIFIED' END)
+                WHEN activity.id IS NULL AND d.iss_date IS NOT NULL THEN 'Material Issue'
+                ELSE COALESCE(NULLIF(LTRIM(RTRIM(activity.proc_name)), ''), 'UNCLASSIFIED')
+            END AS overviewProcess,
+            activity.seq, activity.smv, activity.step_no AS stepNo, activity.step_name AS stepName,
            d.iss_date AS issueDate,
-           CASE WHEN activity.id IS NULL THEN d.iss_date ELSE activity.fst_date END AS stageStartDate,
+            route.isPackingOnly AS isPackingOnly,
+            CASE WHEN activity.id IS NULL THEN d.iss_date ELSE activity.fst_date END AS stageStartDate,
            activity.lst_date AS lastSwipeDate, d.age AS ageDays, 
            CASE
                 WHEN activity.id IS NULL AND d.iss_date IS NOT NULL THEN DATEDIFF(DAY,d.iss_date,GETDATE())
@@ -81,6 +86,19 @@ export async function loadSnapshotOverview() {
            activity.is_cur AS isCurrent, activity.proc_done AS processDone, d.wo_done AS woDone,
            d.status, d.stock_sync AS stockSync, d.ig_sync AS igSync, d.synced_at AS syncedAt
     FROM dbo.bi_wip_stock d
+    OUTER APPLY (
+        SELECT CASE
+            WHEN COUNT(*) > 0
+            AND SUM(CASE WHEN UPPER(LTRIM(RTRIM(x.proc_name))) = 'PACKING' THEN 1 ELSE 0 END) = COUNT(*)
+            THEN 1 ELSE 0
+        END AS isPackingOnly
+        FROM dbo.bi_wip_stock x
+        WHERE x.mo_no = d.mo_no AND x.wo = d.wo
+          AND (x.item_code = d.item_code OR (x.item_code IS NULL AND d.item_code IS NULL))
+          AND NULLIF(LTRIM(RTRIM(x.proc_name)), '') IS NOT NULL
+          AND UPPER(LTRIM(RTRIM(x.proc_name))) NOT IN ('GISF', 'MATERIAL ISSUE')
+          AND UPPER(LTRIM(RTRIM(x.proc_name))) NOT LIKE 'WAREHOUSE%'
+    ) route
     OUTER APPLY (
       -- Routing alone is not production activity. Require a recorded swipe
       -- within the same MO/item/WO before assigning a production process.
