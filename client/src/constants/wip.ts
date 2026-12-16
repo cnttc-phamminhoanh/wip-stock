@@ -1,5 +1,7 @@
 import type { WipLevelKey } from '@/types/api';
 import { T } from './wipLabels';
+export const formatProcessName = (name: string) => /^cut$/i.test(name) ? 'Cut' : name;
+
 export const processDisplayName = (name: string) =>
   name === 'Material Issue' ? T.materialIssuedPending : name;
 import { WIP_AGE_CUTS, WIP_LEVEL_KEYS } from '@/types/api';

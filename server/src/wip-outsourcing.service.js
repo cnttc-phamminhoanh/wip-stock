@@ -12,7 +12,7 @@ export async function getOutsourcedProcesses(mo, wo) {
       SELECT p.def02 AS process, p.pro_name AS processName,
              hd.close_type AS closeType, wo.sheet_id AS moLineId,
              hd.sheet_no AS contractNo, hd.sheet_id AS contractLineId,
-             wo.ord_no AS orderNo, wo.sheet_qty AS sheetQty, wo.unit_no AS unitNo
+             wo.ord_no AS orderNo, hd.sheet_qty AS sheetQty, hd.unit_no AS unitNo
       FROM erp_t8_GI.dbo.sfc_mo2 wo
       INNER JOIN erp_t8_GI.dbo.sfc_mo1 wh
         ON wh.sheet_no = wo.sheet_no AND wh.sheet_kind = ''0''
@@ -26,8 +26,6 @@ export async function getOutsourcedProcesses(mo, wo) {
         AND LTRIM(RTRIM(wo.def16)) = ${openQueryLiteral(String(wo).trim())}
         AND NULLIF(LTRIM(RTRIM(wo.ord_no)), '''') IS NOT NULL
         AND NULLIF(LTRIM(RTRIM(p.def02)), '''') IS NOT NULL
-        AND UPPER(hd.sheet_no) NOT LIKE ''%GIGA%''
-        AND UPPER(hd.sheet_no) NOT LIKE ''%GIGD%''
     ')
   `);
   // Supplier codes are intentionally not inferred from MO-level control rows.
@@ -57,4 +55,31 @@ export function outsourcingQuantities(records) {
     groups.set(unit, group);
   }
   return [...groups.values()];
+}  
+
+export function outsourceReceiptQuantity(records, unitNo) {
+  const unit = String(unitNo ?? '').trim().toUpperCase();
+  if (!unit) return null;
+
+  const quantityRecords = records.filter(row => {
+    const code = String(row.contractNo ?? '').toUpperCase();
+    return code.includes('WF') ||
+           code.includes('GIGA') ||
+           code.includes('GIGD');
+  });
+
+  const lines = new Map(quantityRecords.map(row => [
+    JSON.stringify([row.contractNo, row.contractLineId]), row
+  ]));
+
+  const rows = [...lines.values()];
+
+  if (!rows.length || rows.some(row =>
+    String(row.unitNo ?? '').trim().toUpperCase() !== unit ||
+    row.sheetQty == null ||
+    !Number.isFinite(Number(row.sheetQty)) ||
+    Number(row.sheetQty) < 0
+  )) return null;
+
+  return rows.reduce((sum, row) => sum + Number(row.sheetQty), 0);
 }

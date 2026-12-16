@@ -104,10 +104,10 @@ const StyleDetailPage = () => {
                 </span>
                 {T.sdBack}
               </button>
-              <span className="sd-crumb">
+              {/* <span className="sd-crumb">
                 <i className="sd-crumb-dot" style={{ background: processTheme(data.lot.deptId).start }} />
                 {processDisplayName(data.sittingIn)}
-              </span>
+              </span> */}
             </div>
 
             <StyleSummary

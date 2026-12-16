@@ -787,6 +787,9 @@ button {
   color: var(--ink);
   white-space: nowrap;
 }
+.stage-block-head h3.is-cut {
+  text-transform: none;
+}
 .sb-meta {
   flex: 1 1 auto;
   min-width: 0;
@@ -2207,6 +2210,17 @@ table.sd-npl tr.is-group-start td {
   background: #fafcff;
   border-radius: 0 0 var(--radius) var(--radius);
 }
+.sd-npl .npl-cat {
+  vertical-align: middle;
+}
+
+.sd-npl .npl-cat.is-continuation {
+  border-top: none;
+}
+
+.sd-npl tr:has(+ tr .npl-cat.is-continuation) .npl-cat {
+  border-bottom: none;
+}
 /* pager sits between the scope note and the material-cost total */
 .sd-npl-tools {
   display: flex;
@@ -2250,6 +2264,33 @@ table.sd-npl tr.is-group-start td {
   font-weight: 400;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+}
+
+.sd-npl {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.sd-npl td {
+  vertical-align: top;
+}
+
+.sd-npl .npl-lot {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.sd-npl .npl-lot-line {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.sd-npl .npl-item {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ---- Production History (per-stage history card) ---- */

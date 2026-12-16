@@ -100,13 +100,12 @@ export async function loadSnapshotOverview() {
           AND UPPER(LTRIM(RTRIM(x.proc_name))) NOT LIKE 'WAREHOUSE%'
     ) route
     OUTER APPLY (
-      -- Routing alone is not production activity. Require a recorded swipe
-      -- within the same MO/item/WO before assigning a production process.
-      SELECT TOP 1 x.* FROM dbo.bi_wip_stock x
-      WHERE x.mo_no = d.mo_no AND x.wo = d.wo
-        AND (x.item_code = d.item_code OR (x.item_code IS NULL AND d.item_code IS NULL))
-        AND (x.fst_date IS NOT NULL OR x.lst_date IS NOT NULL OR x.lst_time IS NOT NULL)
-        ORDER BY CASE WHEN x.is_act = 1 AND x.fst_date IS NOT NULL THEN 0 ELSE 1 END, x.lst_time DESC, x.lst_date DESC, x.fst_date DESC, x.id
+        SELECT TOP 1 x.* FROM dbo.bi_wip_stock x
+        WHERE x.mo_no = d.mo_no AND x.wo = d.wo
+          AND (x.item_code = d.item_code OR (x.item_code IS NULL AND d.item_code IS NULL))
+          AND x.is_cur = 1
+          AND (x.fst_date IS NOT NULL OR x.lst_date IS NOT NULL OR x.lst_time IS NOT NULL)
+        ORDER BY x.fst_date ASC, x.seq ASC, x.id
     ) activity
       OUTER APPLY (
           SELECT TOP 1 x.proc_name

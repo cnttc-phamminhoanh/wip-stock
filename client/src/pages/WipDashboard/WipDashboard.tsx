@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { useSearchParams } from "react-router-dom";
 
 import type { WipLot } from "@/types/api";
-import { LEVELS, money } from "@/constants/wip";
+import { formatProcessName, LEVELS, money } from "@/constants/wip";
 import AppHeader from '@/components/AppHeader';
 import { T } from "@/constants/wipLabels";
 import { apiErrorMessage } from "@/utils/apiError";
@@ -242,7 +242,7 @@ const WipDashboard = () => {
     try {
       const { downloadWipExcel } = await import('@/utils/exportWip');
       await downloadWipExcel(rows, asOf,
-        `${activeLabel}; ${process || T.sdBack}; ${query || '—'}; audit=${audit}`);
+        `${activeLabel}; ${process ? formatProcessName(process) : T.sdBack}; ${query || '—'}; audit=${audit}`);
     } catch {
       toast.error(T.exportError);
     } finally { setExporting(false); }

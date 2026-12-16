@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { formatProcessName } from '@/constants/wip';
 import type { WipLot } from '@/types/api';
 
 export async function createWipWorkbook(rows: WipLot[], asOf: string, filters: string) {
@@ -23,7 +24,7 @@ export async function createWipWorkbook(rows: WipLot[], asOf: string, filters: s
   ]);
   const stages = new Map<string, number>();
   rows.forEach(row => stages.set(row.deptId, (stages.get(row.deptId) ?? 0) + 1));
-  stages.forEach((count, stage) => summary.addRow([stage, count]));
+  stages.forEach((count, stage) => summary.addRow([formatProcessName(stage), count]));
   summary.getCell('B7').numFmt = '$#,##0.00';
   summary.getRow(8).height = 42;
   summary.getCell('B8').alignment = { wrapText: true, vertical: 'middle' };
@@ -47,7 +48,7 @@ export async function createWipWorkbook(rows: WipLot[], asOf: string, filters: s
   const dateValue = (value: string | null) => value ? new Date(`${value}T00:00:00Z`) : null;
   for (const [stage, lots] of groups) {
     dashboard.addRow([]).height = 12;
-    const title = dashboard.addRow([`${stage}     ${new Set(lots.map(lot => lot.style).filter(Boolean)).size} mã hàng`]);
+    const title = dashboard.addRow([`${formatProcessName(stage)}     ${new Set(lots.map(lot => lot.style).filter(Boolean)).size} mã hàng`]);
     dashboard.mergeCells(title.number, 1, title.number, 12);
     title.height = 32;
     title.getCell(1).fill = fill('FFF1F5F9');
@@ -124,6 +125,7 @@ export async function createWipWorkbook(rows: WipLot[], asOf: string, filters: s
   ];
   rows.forEach((row, index) => {
     const record = detail.addRow({ ...row,
+      deptId: formatProcessName(row.deptId),
       issueDate: row.issueDate ? new Date(`${row.issueDate}T00:00:00Z`) : null,
       stageStartDate: row.stageStartDate ? new Date(`${row.stageStartDate}T00:00:00Z`) : null,
       lastSwipeDate: row.lastSwipeDate ? new Date(`${row.lastSwipeDate}T00:00:00Z`) : null,

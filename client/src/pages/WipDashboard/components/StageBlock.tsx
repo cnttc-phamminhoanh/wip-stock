@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import type { WipLot, WipStageSummary } from "@/types/api";
 import { WIP_BLOCK_MIN_DAYS } from "@/types/api";
-import { dmy, money, num, processDisplayName } from "@/constants/wip";
+import { dmy, formatProcessName, money, num, processDisplayName } from "@/constants/wip";
 import { T } from "@/constants/wipLabels";
 import { toast } from "sonner";
 import { useSaveRemark } from "../hooks/useWipDashboard";
@@ -39,9 +39,7 @@ const getBlockedDays = (lot: WipLot) => {
   if (lot.isOutsourced) return null;
 
   if (lot.deptId === "Material Issue") {
-    return (lot.idleDays ?? 0) > WIP_BLOCK_MIN_DAYS
-      ? lot.idleDays
-      : null;
+    return (lot.idleDays ?? 0) > WIP_BLOCK_MIN_DAYS ? lot.idleDays : null;
   }
 
   const isBlocked =
@@ -125,7 +123,9 @@ const StageBlock = ({
     <section className="stage-block">
       <div className="stage-block-head">
         <StageIcon process={stage.id} />
-        <h3>{processDisplayName(stage.nameEn)}</h3>
+        <h3 >
+          {processDisplayName(formatProcessName(stage.nameEn))}
+        </h3>
         <div className="sb-meta">
           <span className="sb-stat">
             <b>{num(styleCount)}</b> {T.styleUnit(styleCount)}
@@ -169,16 +169,17 @@ const StageBlock = ({
         <colgroup>
           <col style={{ width: "14%" }} />
           <col style={{ width: "6%" }} />
-          <col style={{ width: "7%" }} />
-          <col style={{ width: "7%" }} />
           <col style={{ width: "6%" }} />
           <col style={{ width: "6%" }} />
-          <col style={{ width: "7%" }} />
-          <col style={{ width: "7%" }} />
-          <col style={{ width: "10%" }} />
+          <col style={{ width: "6%" }} />
+          <col style={{ width: "6%" }} />
+          <col style={{ width: "6%" }} />
+          <col style={{ width: "6%" }} />
+          <col style={{ width: "6%" }} />
+          <col style={{ width: "9%" }} />
           <col style={{ width: "5%" }} />
           <col style={{ width: "5%" }} />
-          <col style={{ width: "14%" }} />
+          <col style={{ width: "13%" }} />
           <col style={{ width: "6%" }} />
         </colgroup>
         <thead>
@@ -189,6 +190,7 @@ const StageBlock = ({
             <th>{T.cols.type}</th>
             <th>CRD</th>
             <th className="r">{T.cols.qty}</th>
+            <th className="r">Completed Qty</th>
             <th>{T.cols.start}</th>
             <th className="sd-th-swipe" title={T.latestHeadTip}>
               {T.cols.latest}
@@ -218,7 +220,12 @@ const StageBlock = ({
                     aria-label={`Open ${lot.style} - ${lot.wo}`}
                     onClick={(event) => {
                       event.stopPropagation();
-                      if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+                      if (
+                        !event.metaKey &&
+                        !event.ctrlKey &&
+                        !event.altKey &&
+                        !event.shiftKey
+                      ) {
                         onOpenDetail();
                       }
                     }}
@@ -244,6 +251,10 @@ const StageBlock = ({
               <td className="date">{dmy(lot.crd)}</td>
               <td className="r qty">
                 {num(lot.qty)}
+                <em>{lot.unit || "—"}</em>
+              </td>
+              <td className="r qty">
+                {lot.outputQty == null ? "—" : num(lot.outputQty)}
                 <em>{lot.unit || "—"}</em>
               </td>
               <td className="date">{dmy(lot.stageStartDate)}</td>
