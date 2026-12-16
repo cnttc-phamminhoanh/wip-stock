@@ -91,13 +91,13 @@ const NplPanel = ({ sheet }: { sheet: NplSheet }) => {
               const previous = index > 0 ? visible[index - 1] : null;
               const newGroup = !previous || previous.category !== line.category;
 
-              let rowSpan = 1;
-              if (newGroup) {
-                for (let i = index + 1; i < visible.length; i++) {
-                  if (visible[i].category !== line.category) break;
-                  rowSpan++;
-                }
-              }
+              // let rowSpan = 1;
+              // if (newGroup) {
+              //   for (let i = index + 1; i < visible.length; i++) {
+              //     if (visible[i].category !== line.category) break;
+              //     rowSpan++;
+              //   }
+              // }
               return (
                 <tr
                   key={`${sheet.mo}-${line.seq}`}

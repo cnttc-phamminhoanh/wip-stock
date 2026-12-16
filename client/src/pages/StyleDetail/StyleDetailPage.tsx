@@ -2,7 +2,6 @@ import React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { levelVars, processDisplayName } from "@/constants/wip";
-import { processTheme } from '@/constants/processColors';
 import { T } from "@/constants/wipLabels";
 import AppHeader from '@/components/AppHeader';
 import { apiErrorMessage } from "@/utils/apiError";

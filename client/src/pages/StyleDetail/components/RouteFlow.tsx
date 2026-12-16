@@ -92,7 +92,7 @@ const isActiveProduction = (node: WipFlowNode) =>
   !isCompleted(node) &&
   (node.kind === "now" || node.kind === "started");
 
-const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
+const FlowStep = ({ node, index, next, unit }: FlowStepProps) => {
   const parallelWithNext = Boolean(
     next && isActiveProduction(node) && isActiveProduction(next),
   );

@@ -21,7 +21,7 @@ const valueText = (value: number | null): string =>
         maximumFractionDigits: 2,
       });
 
-const StyleSummary = ({ lot, sittingIn, tone }: StyleSummaryProps) => (
+const StyleSummary = ({ lot, tone }: StyleSummaryProps) => (
   <section
     className="sd-card sd-summary"
     style={processVars(lot.deptId) as React.CSSProperties}

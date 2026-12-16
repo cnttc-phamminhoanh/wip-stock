@@ -5,7 +5,7 @@ import {
   outsourceReceiptQuantity,
 } from "./wip-outsourcing.service.js";
 import { getPool, sql } from "./db.js";
-import { openQueryLiteral, RDS_LINK } from "./report-scope.js";
+import { RDS_LINK } from "./report-scope.js";
 import {
   loadSnapshotOverview as loadOverviewData,
   loadSnapshotTimeline as getTimelineData,
@@ -682,45 +682,6 @@ export async function getStyleDetail(style, wo = null) {
     flow: displayFlow,
     npl,
   };
-}
-
-async function getMaterialIssueStatus(mo) {
-  const pool = await getPool();
-  const result = await pool.request().input("mo", sql.NVarChar(50), mo).query(`
-      WITH npl AS (
-        SELECT sheet_no AS mo, req_qty, ISNULL(out_qty, 0) AS out_qty
-        FROM [RDS].erp_t8_GI.dbo.v_sfc_mo_ctrl_sum_def01_GC
-        WHERE sheet_no = @mo AND req_qty > 0
-      ),
-      material_status AS (
-        SELECT mo, COUNT(*) AS totalMaterials,
-               SUM(CASE WHEN out_qty >= req_qty THEN 1 ELSE 0 END) AS completedMaterials,
-               SUM(CASE WHEN out_qty < req_qty THEN 1 ELSE 0 END) AS missingMaterials,
-               MIN(CASE WHEN out_qty >= req_qty THEN 1 ELSE 0 END) AS processDone
-        FROM npl GROUP BY mo
-      ),
-      issue_dates AS (
-        SELECT d.mo_no AS mo,
-               MIN(h.check_date) AS firstIssueDate,
-               MAX(h.check_date) AS lastIssueDate
-        FROM [RDS].erp_t8_GI.dbo.scm_out2 d
-        JOIN [RDS].erp_t8_GI.dbo.scm_out1 h ON h.sheet_no = d.sheet_no
-        WHERE d.mo_no = @mo AND d.sheet_sta = 1
-          AND d.add_flag = 1 AND h.sheet_type = 'WLAGI'
-          AND h.check_date IS NOT NULL
-        GROUP BY d.mo_no
-      )
-      SELECT m.*,
-             CONVERT(varchar(10), i.firstIssueDate, 23) AS startDate,
-             CONVERT(varchar(10), i.lastIssueDate, 23) AS lastIssueDate,
-             CASE WHEN m.processDone = 1
-                  THEN CONVERT(varchar(10), i.lastIssueDate, 23)
-             END AS endDate
-      FROM material_status m
-      LEFT JOIN issue_dates i ON i.mo = m.mo;
-    `);
-
-  return result.recordset[0] ?? null;
 }
 
 function buildFlow(current, timeline, history = [], asOf) {
