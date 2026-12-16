@@ -92,7 +92,7 @@ const isActiveProduction = (node: WipFlowNode) =>
   !isCompleted(node) &&
   (node.kind === "now" || node.kind === "started");
 
-const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
+const FlowStep = ({ node, index, next, unit }: FlowStepProps) => {
   const parallelWithNext = Boolean(
     next && isActiveProduction(node) && isActiveProduction(next),
   );
@@ -133,14 +133,19 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
   const isIssue = node.kind === "issue";
   const isDone = isCompleted(node);
   const visualKind = isIssue
-    ? issueActive
-      ? "now"
-      : "issue"
+    ? node.processDone
+      ? "done"
+      : node.date
+        ? "now"
+        : "todo"
     : isDone
       ? "done"
       : node.kind;
   const isInProgress =
-    !isDone && !isIssue && (node.kind === "now" || node.kind === "started");
+    !isDone &&
+    (isIssue
+      ? Boolean(node.date)
+      : node.kind === "now" || node.kind === "started");
 
   const hasRemaining =
     !isDone &&
@@ -231,7 +236,7 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
 
       <div className="fr-date">
         {isIssue ? (
-          <span>{ymd(node.date)}</span>
+          <span>{node.date ? ymd(node.date) : "—"}</span>
         ) : isDone ? (
           <span>
             {node.date ? ymd(node.date) : "—"}
@@ -240,7 +245,7 @@ const FlowStep = ({ node, index, next, unit, issueActive }: FlowStepProps) => {
           </span>
         ) : nodeWaitingStatus ? (
           <span className="fr-waiting-status">{nodeWaitingStatus}</span>
-        ) : node.firstSwipeDate || node.lastSwipeDate ? (
+        ) : isInProgress ? (
           <span>
             {node.date ? ymd(node.date) : "—"}
             {" – "}

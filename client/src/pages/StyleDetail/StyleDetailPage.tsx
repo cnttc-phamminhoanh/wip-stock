@@ -2,7 +2,6 @@ import React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { levelVars, processDisplayName } from "@/constants/wip";
-import { processTheme } from '@/constants/processColors';
 import { T } from "@/constants/wipLabels";
 import AppHeader from '@/components/AppHeader';
 import { apiErrorMessage } from "@/utils/apiError";
@@ -104,10 +103,10 @@ const StyleDetailPage = () => {
                 </span>
                 {T.sdBack}
               </button>
-              <span className="sd-crumb">
+              {/* <span className="sd-crumb">
                 <i className="sd-crumb-dot" style={{ background: processTheme(data.lot.deptId).start }} />
                 {processDisplayName(data.sittingIn)}
-              </span>
+              </span> */}
             </div>
 
             <StyleSummary

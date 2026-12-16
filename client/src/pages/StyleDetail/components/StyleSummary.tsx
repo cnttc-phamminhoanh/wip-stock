@@ -1,9 +1,9 @@
-import React from 'react';
+import React from "react";
 
-import type { WipLot } from '@/types/api';
-import { dmy, num, ymd } from '@/constants/wip';
-import { T } from '@/constants/wipLabels';
-import { processVars } from '@/constants/processColors';
+import type { WipLot } from "@/types/api";
+import { dmy, num, ymd } from "@/constants/wip";
+import { T } from "@/constants/wipLabels";
+import { processVars } from "@/constants/processColors";
 
 interface StyleSummaryProps {
   lot: WipLot;
@@ -21,12 +21,15 @@ const valueText = (value: number | null): string =>
         maximumFractionDigits: 2,
       });
 
-const StyleSummary = ({ lot, sittingIn, tone }: StyleSummaryProps) => (
-  <section className="sd-card sd-summary" style={processVars(lot.deptId) as React.CSSProperties}>
+const StyleSummary = ({ lot, tone }: StyleSummaryProps) => (
+  <section
+    className="sd-card sd-summary"
+    style={processVars(lot.deptId) as React.CSSProperties}
+  >
     <div className="sd-ident">
       <div className="sd-title">
-        <h2>{lot.style ?? '—'}</h2>
-        <span className="sd-wo">{lot.wo ?? '—'}</span>
+        <h2>{lot.style ?? "—"}</h2>
+        <span className="sd-wo">{lot.wo ?? "—"}</span>
         {lot.isDuplicate ? <span className="dup-tag">{T.dupTag}</span> : null}
       </div>
 
@@ -37,11 +40,13 @@ const StyleSummary = ({ lot, sittingIn, tone }: StyleSummaryProps) => (
         </span>
         <span className="sd-fact">
           <span>{T.cols.buyer}</span>
-          <b>{lot.buyer ?? '—'}</b>
+          <b>{lot.buyer ?? "—"}</b>
         </span>
         <span className="sd-fact">
           <span>{T.woQty}</span>
-          <b>{num(lot.qty)} {lot.unit || '—'}</b>
+          <b>
+            {num(lot.qty)} {lot.unit || "—"}
+          </b>
         </span>
         <span className="sd-fact">
           <span>{T.moValue}</span>
@@ -54,24 +59,26 @@ const StyleSummary = ({ lot, sittingIn, tone }: StyleSummaryProps) => (
       <div className="sd-metric">
         <span>{T.sdAge}</span>
         <b className="sd-age" style={tone}>
-          {lot.ageDays ?? '—'}
+          {lot.ageDays ?? "—"}
         </b>
-        <em>
-          {lot.ageDays !== null ? T.sdDaysWord(lot.ageDays) : '—'}
-        </em>
+        <em>{lot.ageDays !== null ? T.sdDaysWord(lot.ageDays) : "—"}</em>
       </div>
 
       <div className="sd-metric">
         <span>{T.cols.latest}</span>
         <b>{ymd(lot.lastSwipeDate)}</b>
-        <em>
-          {lot.idleDays !== null ? T.sdIdle(lot.idleDays) : '—'}
-        </em>
+        <em>{lot.idleDays !== null ? T.sdIdle(lot.idleDays) : "—"}</em>
       </div>
 
       <div className="sd-metric is-now">
         <span>{T.sdStage}</span>
-        <b className="sd-process-name">{sittingIn}</b>
+        <b className="sd-process-name">
+          {lot.deptName?.trim().toUpperCase() === "GISF"
+            ? lot.deptId
+            : lot.deptName?.trim().toUpperCase().startsWith("WAREHOUSE")
+              ? "Outsource Receipt"
+              : lot.deptName}
+        </b>
         <em>{T.sdSince(dmy(lot.stageStartDate))}</em>
       </div>
     </div>

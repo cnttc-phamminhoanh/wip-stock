@@ -2,14 +2,10 @@ import {
   getOutsourcedProcesses,
   outsourcingQuantity,
   outsourcingQuantities,
+  outsourceReceiptQuantity,
 } from "./wip-outsourcing.service.js";
 import { getPool, sql } from "./db.js";
-// Kept for the legacy IGM rollback path described just below.
-// eslint-disable-next-line no-unused-vars
-import { openQueryLiteral, RDS_LINK } from "./report-scope.js";
-// Legacy IGM rollback: restore this import and uncomment the two legacy sections;
-// remove the loadOverviewData/getTimelineData aliases from the snapshot import.
-// import { REPORT_DAYS, moScope } from './report-scope.js';
+import { RDS_LINK } from "./report-scope.js";
 import {
   loadSnapshotOverview as loadOverviewData,
   loadSnapshotTimeline as getTimelineData,
@@ -351,15 +347,34 @@ async function getNplData(mo, current, remainingRate = 1) {
   const pool = await getPool();
 
   const result = await pool.request().input("mo", sql.VarChar(50), mo).query(`
-      SELECT goods_type_desc AS category, goods_no AS itemCode,
-             goods_name AS itemName, NULL AS lotNo, unit_no AS unit,
-             SUM(end_qty) AS qty, SUM(end_usd) AS amount
-      FROM [${RDS_LINK}].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT
-      WHERE mo_no = @mo
-      GROUP BY goods_type_desc, goods_no, goods_name,
-               effect_no, unit_no, mo_no, goods_no_cip
-      HAVING SUM(end_qty) > 0 AND SUM(end_usd) > 0
-      ORDER BY goods_type_desc, goods_no
+      WITH wip AS (
+          SELECT goods_type_desc AS category, goods_no AS itemCode,
+                goods_name AS itemName, unit_no AS unit, mo_no,
+                SUM(end_qty) AS qty, SUM(end_usd) AS amount
+          FROM [${RDS_LINK}].erp_t8_GI.dbo.sfc_mo_ctrl_WIP_IT
+          WHERE mo_no = @mo
+          GROUP BY goods_type_desc, goods_no, goods_name,
+                  effect_no, unit_no, mo_no, goods_no_cip
+          HAVING SUM(end_qty) > 0 AND SUM(end_usd) > 0
+      ),
+      lot_detail AS (
+          SELECT DISTINCT mo_no, goods_no,
+                LTRIM(RTRIM(made_lot)) AS lotNo
+          FROM [${RDS_LINK}].erp_t8_GI.dbo.scm_out2
+          WHERE mo_no = @mo AND sheet_sta = 1 AND add_flag = 1
+            AND NULLIF(LTRIM(RTRIM(made_lot)), '') IS NOT NULL
+      ),
+      lots AS (
+          SELECT mo_no, goods_no,
+                STRING_AGG(CAST(lotNo AS nvarchar(max)), ', ') AS lotNo
+          FROM lot_detail
+          GROUP BY mo_no, goods_no
+      )
+      SELECT w.category, w.itemCode, w.itemName,
+            l.lotNo, w.unit, w.qty, w.amount
+      FROM wip w
+      LEFT JOIN lots l ON l.mo_no = w.mo_no AND l.goods_no = w.itemCode
+      ORDER BY w.category, w.itemCode
     `);
 
   const lines = result.recordset.map((r, index) => ({
@@ -424,11 +439,21 @@ export async function getStyleDetail(style, wo = null) {
   const current = matches[0];
   const remainingRate = await getMoRemainingRate(current.mo);
 
-  const [timeline, npl, outsourcedProcesses] = await Promise.all([
+  const [timeline, npl, allOutsourcedProcesses] = await Promise.all([
     getTimelineData(current.wo, current.mo),
     getNplData(current.mo, current, remainingRate),
     getOutsourcedProcesses(current.mo, current.wo),
   ]);
+
+  const outsourcedProcesses = allOutsourcedProcesses.filter((item) => {
+    const code = String(item.contractNo ?? "").toUpperCase();
+    return !code.includes("GIGA") && !code.includes("GIGD");
+  });
+
+  const receiptPlanQty = outsourceReceiptQuantity(
+    allOutsourcedProcesses,
+    current.unit,
+  );
 
   const outsourceStartDate =
     timeline.find((row) => String(row.process).trim().toUpperCase() === "CUT")
@@ -481,8 +506,7 @@ export async function getStyleDetail(style, wo = null) {
   });
 
   const flow = buildFlow(current, timeline, history, asOf).map((node) => {
-    // IGM embroidery variants (EMB-A, EMB-B, ...) share ERP's EMB code.
-    // Accessory routes remain separate; swipe activity never hides outsourcing.
+    if (node.kind === "issue") return node;
     const processCode = node.key
       .trim()
       .toUpperCase()
@@ -504,8 +528,18 @@ export async function getStyleDetail(style, wo = null) {
     // Only close this process when every matching outsourcing record is closed.
     // This is an in-memory presentation rule; it never updates the snapshot.
     const isOutsourced = matches.length > 0;
-    const outsourcedQty = outsourcingQuantity(matches);
-    const outsourcedGroups = outsourcingQuantities(matches);
+
+    const isWarehouseProcess =
+      processCode === "GISF" || processCode.startsWith("WAREHOUSE");
+
+    const quantityMatches = isWarehouseProcess ? outsourcedProcesses : matches;
+
+    const outsourcedQty = outsourcingQuantity(quantityMatches);
+    const outsourcedGroups = outsourcingQuantities(quantityMatches);
+
+    const deductOutsourcing =
+      !processCode.startsWith("WAREHOUSE") &&
+      (isOutsourced || (isWarehouseProcess && outsourcedQty !== null));
 
     const outsourcingCompleted =
       isOutsourced &&
@@ -532,11 +566,13 @@ export async function getStyleDetail(style, wo = null) {
       outsourcedQty <= woQty &&
       sameUnit;
 
-    const inHousePlanQty = !isOutsourced
-      ? woQty
-      : validQty
-        ? woQty - outsourcedQty
-        : null;
+    const inHousePlanQty = processCode.startsWith("WAREHOUSE")
+      ? receiptPlanQty
+      : !deductOutsourcing
+        ? woQty
+        : validQty
+          ? woQty - outsourcedQty
+          : null;
 
     const plannedRemainingQty =
       inHousePlanQty === 0
@@ -624,7 +660,16 @@ export async function getStyleDetail(style, wo = null) {
       : node,
   );
 
-  updateFlowConnections(orderedFlow, asOf);
+  const displayFlow = orderedFlow
+    .filter((node) => node.key.trim().toUpperCase() !== "GISF")
+    .map((node) => ({
+      ...node,
+      label: node.key.trim().toUpperCase().startsWith("WAREHOUSE")
+        ? "Outsource Receipt"
+        : node.label,
+    }));
+
+  updateFlowConnections(displayFlow, asOf);
 
   return {
     asOf,
@@ -634,53 +679,43 @@ export async function getStyleDetail(style, wo = null) {
         current.moWipValue == null ? null : current.moWipValue * remainingRate,
     },
     sittingIn: current.deptName,
-    flow: orderedFlow,
+    flow: displayFlow,
     npl,
   };
 }
 
 function buildFlow(current, timeline, history = [], asOf) {
   const issueLogs = history.filter((h) => h.process === "Material Issue");
-
   const issueLog = issueLogs[0] ?? null;
-
-  const firstProductionDate =
-    timeline
-      .map((row) => row.firstDate)
-      .filter(Boolean)
-      .sort()[0] ?? null;
-
-  const issueIdleDays = Math.max(
-    dayDiff(current.issueDate, firstProductionDate ?? asOf) ?? 0,
-    0,
-  );
+  const issueDone = Boolean(current.issueDate);
 
   const nodes = [
     {
       key: "issue",
       kind: "issue",
       isCurrent: false,
-      processDone: Boolean(current.issueDate),
+      processDone: issueDone,
       label: current.isPackingOnly
         ? "Packing Material Issue"
         : "Material issue",
+
       date: current.issueDate,
+      firstSwipeDate: null,
+      lastSwipeDate: null,
+      endDate: null,
+      rawEndDate: null,
+
       gapDays: null,
-      idleDays: issueIdleDays,
-      blockedDays:
-        !current.isPackingOnly &&
-        !firstProductionDate &&
-        issueIdleDays > WIP_BLOCK_MIN_DAYS
-          ? issueIdleDays
-          : null,
-      maxIdle: firstProductionDate ? issueIdleDays : 0,
+      idleDays: 0,
+      blockedDays: null,
+      maxIdle: 0,
+
       reason: issueLog?.remark ?? null,
       remarkIdleDays: issueLog?.idleDays ?? null,
       remarkDate: issueLog?.createdAt ?? null,
       remarkBy: issueLog?.createdBy ?? null,
       note: issueLog?.remark ?? null,
       stepName: null,
-      lastSwipeDate: null,
       history: issueLogs,
     },
   ];
@@ -714,7 +749,7 @@ function buildFlow(current, timeline, history = [], asOf) {
     const completedQty = nullableNumber(row.completedQty);
 
     const idleDays = isPackingWaiting
-      ? issueIdleDays
+      ? Math.max(dayDiff(current.issueDate, asOf) ?? 0, 0)
       : nullableNumber(row.idleDays);
 
     const plannedRemainingQty =
@@ -822,6 +857,10 @@ function updateFlowConnections(flow, asOf) {
           ? dayDiff(prevEnd, asOf)
           : null
       : null;
+
+    if (prev.kind === "issue" && node.gapDays < 0) {
+      node.gapDays = null;
+    }
   }
 
   const cut = flow.find((node) => node.key.toUpperCase() === "CUT");

@@ -62,11 +62,11 @@ const NplPanel = ({ sheet }: { sheet: NplSheet }) => {
           <colgroup>
             <col style={{ width: "10%" }} />
             <col style={{ width: "12%" }} />
-            <col style={{ width: "30%" }} />
-            <col style={{ width: "13%" }} />
+            <col style={{ width: "32%" }} />
+            <col style={{ width: "24%" }} />
             <col style={{ width: "6%" }} />
-            <col style={{ width: "13%" }} />
-            <col style={{ width: "16%" }} />
+            <col style={{ width: "8%" }} />
+            <col style={{ width: "8%" }} />
           </colgroup>
           <thead>
             <tr>
@@ -90,15 +90,36 @@ const NplPanel = ({ sheet }: { sheet: NplSheet }) => {
             {visible.map((line, index) => {
               const previous = index > 0 ? visible[index - 1] : null;
               const newGroup = !previous || previous.category !== line.category;
+
+              // let rowSpan = 1;
+              // if (newGroup) {
+              //   for (let i = index + 1; i < visible.length; i++) {
+              //     if (visible[i].category !== line.category) break;
+              //     rowSpan++;
+              //   }
+              // }
               return (
                 <tr
                   key={`${sheet.mo}-${line.seq}`}
                   className={newGroup && previous ? "is-group-start" : ""}
                 >
-                  <td className="npl-cat">{newGroup ? line.category : ""}</td>
+                  <td
+                    className={`npl-cat${newGroup ? "" : " is-continuation"}`}
+                  >
+                    {newGroup ? line.category : ""}
+                  </td>
                   <td className="npl-code">{line.itemCode}</td>
                   <td className="npl-item">{line.itemName}</td>
-                  <td className="npl-lot">{line.lotNo || "-"}</td>
+                  <td className="npl-lot" title={line.lotNo || ""}>
+                    {line.lotNo
+                      ? line.lotNo
+                          .split(",")
+                          .map((lot) => lot.trim())
+                          .filter(Boolean)
+                          .slice(0, 3)
+                          .join(", ")
+                      : "-"}
+                  </td>
                   <td className="npl-unit">{line.unit}</td>
                   <td className="r npl-qty">{qtyText(line.qty)}</td>
                   <td className="r npl-val">{valueText(line.amount)}</td>

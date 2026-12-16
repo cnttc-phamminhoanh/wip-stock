@@ -96,7 +96,7 @@ const en = {
   sdDaysWord: (n: number): string => (n === 1 ? 'day since issue' : 'days since issue'),
   sdIdle: (n: number) => (n === 0 ? 'swiped today' : `${n} ${n === 1 ? 'day idle' : 'days idle'}`),
   sdSince: (date: string) => `since ${date}`,
-  sdNpl: 'Material detail (NPL)',
+  sdNpl: 'Material detail',
   sdNplTotal: 'Material cost',
   nplCols: {
     category: 'Category',
