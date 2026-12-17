@@ -40,7 +40,7 @@ const StyleDetailPage = () => {
                 type="button"
                 className="sd-back"
                 onClick={goBack}
-                title={T.sdBackTip}
+                data-tooltip={T.sdBackTip}
               >
                 <span className="sd-back-ico" aria-hidden="true">
                   <svg
@@ -87,7 +87,7 @@ const StyleDetailPage = () => {
                 type="button"
                 className="sd-back"
                 onClick={goBack}
-                title={T.sdBackTip}
+                data-tooltip={T.sdBackTip}
               >
                 <span className="sd-back-ico" aria-hidden="true">
                   <svg

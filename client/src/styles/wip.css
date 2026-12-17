@@ -104,10 +104,10 @@ button {
 
 .app {
   height: 100dvh;
-  min-width: 1180px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  min-height: 700px;
+  min-height: 0;
 }
 
 .topbar {
@@ -401,7 +401,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 560px;
+  flex: 0 1 380px;
   min-width: 0;
   margin-left: auto;
 }
@@ -808,6 +808,70 @@ button {
 .sb-pager {
   flex: 0 0 auto;
   margin-left: 2px;
+}
+.stage-age-buttons {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+.stage-age-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--age-color);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.stage-age-button svg {
+  flex-shrink: 0;
+}
+.stage-age-button > span {
+  font-weight: 600;
+}
+.stage-age-button:hover,
+.stage-age-button.is-selected {
+  background: var(--age-bg);
+}
+.stage-age-button.is-selected {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--age-color) 30%, transparent);
+}
+.stage-age-button:focus-visible {
+  outline: 2px solid var(--age-color);
+  outline-offset: 2px;
+}
+.stage-age-empty {
+  text-align: center;
+  color: var(--ink-3);
+  padding: 20px !important;
+}
+.stage-age-icon-red {
+  animation: stage-age-alert-pulse 1.2s ease-in-out infinite;
+}
+@keyframes stage-age-alert-pulse {
+  0%, 100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 3px #e11d4880);
+  }
+  50% {
+    opacity: 0.12;
+    filter: drop-shadow(0 0 0 transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-age-icon-red { animation: none; }
 }
 .pager-btn {
   height: 26px;
@@ -3113,6 +3177,77 @@ a.cell-style:focus-visible {
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+.header-help {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #cbd5e1;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--blue-d);
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.header-help:hover,
+.header-help:focus-visible {
+  border-color: #2563eb;
+  background: #fff;
+  color: #2563eb;
+}
+.header-help:not(:hover):not(:focus-visible) {
+  background: #2563eb;
+  color: #fff;
+  border-color: #93b4f8;
+  box-shadow: 0 0 0 3px #2563eb14, 0 0 12px #2563eb40;
+  animation: header-help-glow 2.4s ease-in-out infinite;
+}
+@keyframes header-help-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 3px #2563eb14, 0 0 12px #2563eb40;
+  }
+  50% {
+    box-shadow: 0 0 0 5px #2563eb08, 0 0 18px #2563eb59;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .header-help:not(:hover):not(:focus-visible) {
+    animation: none;
+  }
+}
+.header-help:focus-visible {
+  outline: 2px solid #1f4f66;
+  outline-offset: 3px;
+}
+.app-tooltip {
+  position: fixed;
+  z-index: 10000;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  padding: 7px 10px;
+  border: 1px solid #e4e7ee;
+  border-radius: 6px;
+  background: #fff;
+  color: #000;
+  box-shadow: 0 2px 8px #0f172a14;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  pointer-events: none;
 }
 .language-switcher {
   display: flex;

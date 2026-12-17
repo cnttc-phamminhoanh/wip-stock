@@ -110,7 +110,7 @@ const NplPanel = ({ sheet }: { sheet: NplSheet }) => {
                   </td>
                   <td className="npl-code">{line.itemCode}</td>
                   <td className="npl-item">{line.itemName}</td>
-                  <td className="npl-lot" title={line.lotNo || ""}>
+                  <td className="npl-lot" data-tooltip={line.lotNo || ""}>
                     {line.lotNo
                       ? line.lotNo
                           .split(",")

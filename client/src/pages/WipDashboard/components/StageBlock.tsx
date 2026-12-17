@@ -1,9 +1,10 @@
 import React from "react";
+import { Layers, Hourglass, Timer, TriangleAlert } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 import type { WipLot, WipStageSummary } from "@/types/api";
 import { WIP_BLOCK_MIN_DAYS } from "@/types/api";
-import { dmy, formatProcessName, money, num, processDisplayName } from "@/constants/wip";
+import { dmy, formatProcessName, LEVELS, money, num } from "@/constants/wip";
 import { T } from "@/constants/wipLabels";
 import { toast } from "sonner";
 import { useSaveRemark } from "../hooks/useWipDashboard";
@@ -16,6 +17,8 @@ interface StageBlockProps {
   page: number;
   pageSize: number;
   asOf: string;
+  selectedAge: number | null;
+  onSelectAge: (level: number | null) => void;
   onPage: (page: number) => void;
   onOpenDetail: () => void;
 }
@@ -34,6 +37,10 @@ const Chevron = ({ dir = "right" }: { dir?: "left" | "right" }) => (
     <path d="m9 18 6-6-6-6" />
   </svg>
 );
+
+const ageIcons = [Layers, Hourglass, Timer, TriangleAlert];
+const ageColors = ["#059669", "#a16207", "#ea580c", "#e11d48"];
+const ageBackgrounds = ["#ecfdf5", "#fffbeb", "#fff7ed", "#fff1f2"];
 
 const getBlockedDays = (lot: WipLot) => {
   if (lot.isOutsourced) return null;
@@ -62,7 +69,7 @@ const IdleDays = ({ lot }: { lot: WipLot }) => {
   const tone = days >= 7 ? " is-stuck" : " is-slow";
 
   return (
-    <span className={`idle-val${tone}`} title={T.idleHeadTip}>
+    <span className={`idle-val${tone}`} data-tooltip={T.idleHeadTip}>
       {days}
       <em>d</em>
     </span>
@@ -75,6 +82,8 @@ const StageBlock = ({
   page,
   pageSize,
   asOf,
+  selectedAge,
+  onSelectAge,
   onPage,
   onOpenDetail,
 }: StageBlockProps) => {
@@ -95,10 +104,11 @@ const StageBlock = ({
       },
     );
   };
-  const pages = Math.max(1, Math.ceil(lots.length / pageSize));
+  const filteredLots = selectedAge === null ? lots : lots.filter(lot => lot.level === selectedAge);
+  const pages = Math.max(1, Math.ceil(filteredLots.length / pageSize));
   const safePage = Math.min(page, pages);
   const from = (safePage - 1) * pageSize;
-  const visible = lots.slice(from, from + pageSize);
+  const visible = filteredLots.slice(from, from + pageSize);
 
   const usd = lots.every((lot) => lot.usd !== null)
     ? lots.reduce((sum, lot) => sum + (lot.usd ?? 0), 0)
@@ -122,9 +132,10 @@ const StageBlock = ({
   return (
     <section className="stage-block">
       <div className="stage-block-head">
+        <div className="stage-identity">
         <StageIcon process={stage.id} />
-        <h3 >
-          {processDisplayName(formatProcessName(stage.nameEn))}
+        <h3 lang="en">
+          {formatProcessName(stage.nameEn)}
         </h3>
         <div className="sb-meta">
           <span className="sb-stat">
@@ -138,7 +149,33 @@ const StageBlock = ({
             </span>
           ) : null}
         </div>
-        {pages > 1 ? (
+        </div>
+        <div className="stage-actions">
+        <div className="stage-age-buttons" role="group" aria-label={T.cols.alert}>
+          {[3, 2, 1, 0].map(index => {
+            const tone = LEVELS[index];
+            const Icon = ageIcons[index];
+            const count = new Set(lots.filter(lot => lot.level === index).map(lot => lot.wo).filter(Boolean)).size;
+            return (
+              <button
+                key={tone.key}
+                type="button"
+                className={`stage-age-button${selectedAge === index ? ' is-selected' : ''}`}
+                style={{ '--age-color': ageColors[index], '--age-bg': ageBackgrounds[index] } as React.CSSProperties}
+                aria-pressed={selectedAge === index}
+                aria-label={`${tone.label}: ${num(count)} WO`}
+                data-tooltip={`${tone.label}: ${num(count)} WO`}
+                onClick={() => {
+                  onSelectAge(selectedAge === index ? null : index);
+                  onPage(1);
+                }}
+              >
+                <Icon className={index === 3 ? 'stage-age-icon-red' : undefined} size={16} strokeWidth={1.8} aria-hidden="true" />
+                <span>{num(count)}</span>
+              </button>
+            );
+          })}
+        </div>
           <div className="pager sb-pager">
             <button
               type="button"
@@ -162,9 +199,10 @@ const StageBlock = ({
               <Chevron dir="right" />
             </button>
           </div>
-        ) : null}
+        </div>
       </div>
 
+      <div className="stage-table-scroll" role="region" aria-label={`${formatProcessName(stage.nameEn)} — WO`} tabIndex={0}>
       <table className="dept">
         <colgroup>
           <col style={{ width: "14%" }} />
@@ -192,19 +230,20 @@ const StageBlock = ({
             <th className="r">{T.cols.qty}</th>
             <th className="r">Completed Qty</th>
             <th>{T.cols.start}</th>
-            <th className="sd-th-swipe" title={T.latestHeadTip}>
+            <th className="sd-th-swipe" data-tooltip={T.latestHeadTip}>
               {T.cols.latest}
             </th>
             <th>{T.cols.step}</th>
-            <th className="r" title={T.idleHeadTip}>
+            <th className="r" data-tooltip={T.idleHeadTip}>
               {T.cols.idle}
             </th>
             <th className="r">{T.cols.smv}</th>
             <th>{T.cols.remark}</th>
-            <th title={T.ageHeadTip}>{T.cols.alert}</th>
+            <th data-tooltip={T.ageHeadTip}>{T.cols.alert}</th>
           </tr>
         </thead>
         <tbody key={`${stage.id}-p${safePage}`}>
+          {visible.length === 0 ? <tr><td colSpan={14} className="stage-age-empty">{T.emptyTitle}</td></tr> : null}
           {visible.map((lot, index) => (
             <tr
               key={`${lot.mo}|${lot.wo ?? "NO-WO"}|${lot.deptId}`}
@@ -260,7 +299,7 @@ const StageBlock = ({
               <td className="date">{dmy(lot.stageStartDate)}</td>
               <td
                 className={`date${getBlockedDays(lot) !== null ? " is-idle" : ""}`}
-                title={T.swipeTitle}
+                data-tooltip={T.swipeTitle}
               >
                 {dmy(lot.lastSwipeDate)}
               </td>
@@ -294,7 +333,7 @@ const StageBlock = ({
                 {lot.level !== null && lot.ageDays !== null ? (
                   <span
                     className={`alert-cell lv-${lot.level}`}
-                    title={T.ageTitle(
+                    data-tooltip={T.ageTitle(
                       lot.ageDays,
                       dmy(lot.issueDate),
                       dmy(asOf),
@@ -310,6 +349,7 @@ const StageBlock = ({
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 };

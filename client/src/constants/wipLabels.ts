@@ -119,11 +119,13 @@ const en = {
   remarkSaved: 'Remark saved',
   missingProcess: 'WO or Process is not available',
   language: 'Language',
+  userGuide: 'User guide',
   qtyShare: 'Share of total quantity across the four age groups',
 };
 
 const vi: typeof en = {
   ...en,
+  userGuide: 'Hướng dẫn sử dụng',
   loadingData: 'Đang tải dữ liệu WIP',
   loadingHint: 'Vui lòng chờ trong giây lát để hiển thị dữ liệu.',
   outsourcedCompleted: 'Gia công ngoài · Đã hoàn thành',
@@ -160,6 +162,7 @@ const vi: typeof en = {
 
 const zh: typeof en = {
   ...en,
+  userGuide: '使用指南',
   loadingData: '正在加载在制品数据',
   loadingHint: '正在准备数据，请稍候。',
   outsourcedCompleted: '外协加工 · 已完成',

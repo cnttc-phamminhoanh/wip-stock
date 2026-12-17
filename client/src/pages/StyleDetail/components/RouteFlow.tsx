@@ -203,7 +203,7 @@ const FlowStep = ({ node, index, next, unit }: FlowStepProps) => {
       {next && connectorLabel !== null ? (
         <span
           className={`fr-gap${isConnectorWarning ? " is-warning" : ""}`}
-          title={
+          data-tooltip={
             parallelWithNext
               ? T.parallelProcesses
               : (waitingStatus ??
@@ -257,7 +257,7 @@ const FlowStep = ({ node, index, next, unit }: FlowStepProps) => {
       {node.isOutsourced ? (
         <span
           className="fr-outsourced"
-          title={node.outsourcingCodes?.join(", ")}
+          data-tooltip={node.outsourcingCodes?.join(", ")}
         >
           <Factory size={12} strokeWidth={1.8} aria-hidden="true" />
           {T.outsourced}

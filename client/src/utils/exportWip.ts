@@ -100,7 +100,7 @@ export async function createWipWorkbook(rows: WipLot[], asOf: string, filters: s
     }
   }
   dashboard.pageSetup.printArea = `A1:L${dashboard.rowCount}`;
-  book.views = [{ x: 0, y: 0, width: 16000, height: 10000, visibility: 'visible', activeTab: 1, firstSheet: 0 }];
+  book.views = [{ x: 0, y: 0, width: 16000, height: 10000, visibility: 'visible', activeTab: 2, firstSheet: 0 }];
   const detail = book.addWorksheet('Chi tiet WIP', { views: [{ state: 'frozen', ySplit: 1, xSplit: 3 }] });
   detail.columns = [
     { header: 'Style', key: 'style', width: 28 },

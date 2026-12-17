@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 
 import StyleDetailPage from '@/pages/StyleDetail/StyleDetailPage';
 import WipDashboard from '@/pages/WipDashboard/WipDashboard';
+import Tooltip from '@/components/Tooltip';
 
 const App = () => {
   useSyncExternalStore(subscribeLanguage, getLanguage);
@@ -16,6 +17,7 @@ const App = () => {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     <Toaster position="bottom-right" richColors />
+    <Tooltip />
   </>
   );
 };

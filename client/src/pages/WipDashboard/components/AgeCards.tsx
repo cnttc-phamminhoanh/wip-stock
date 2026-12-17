@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { Layers, Hourglass, Timer, TriangleAlert } from 'lucide-react';
 import type { WipBucket } from '@/types/api';
 import { LEVELS, money, num } from '@/constants/wip';
@@ -24,16 +24,20 @@ const AgeCards = ({ buckets, activeLevel, onSelect }: AgeCardsProps) => {
         return (
           <button key={tone.key} type="button"
             className={`color-card${activeLevel === index ? ' is-on' : ''}`}
-            style={{ '--kpi-bg': ['var(--green-t)', 'var(--yellow-t)', 'var(--orange-t)', 'var(--red-t)'][index] } as React.CSSProperties}
+            style={{
+              '--kpi-bg': ['var(--green-t)', 'var(--yellow-t)', 'var(--orange-t)', 'var(--red-t)'][index],
+              '--kpi-selected-bg': ['#d1fae5', '#fef5b8', '#ffedd5', '#ffe4e6'][index],
+              '--kpi-accent': ['#10b981', '#eab308', '#f97316', '#f43f5e'][index],
+            } as React.CSSProperties}
             aria-pressed={activeLevel === index}
-            title={`${tone.label} · ${tone.legend}`}
+            data-tooltip={`${tone.label} · ${tone.legend}`}
             onClick={() => onSelect(index)}>
             <span className="kpi-title">{tone.label}</span>
             <span className="kpi-amount">{money(bucket?.usd ?? 0)}</span>
             <span className="kpi-meta">
               <span>{num(styles)} {T.styleUnit(styles)}</span>
               <span className="kpi-divider" aria-hidden="true">·</span>
-              <span title={T.qtyShare}>{percent.format(totalQty > 0 ? (bucket?.qty ?? 0) / totalQty : 0)} of WIP</span>
+              <span data-tooltip={T.qtyShare}>{percent.format(totalQty > 0 ? (bucket?.qty ?? 0) / totalQty : 0)} of WIP</span>
             </span>
             <span className="kpi-icon" style={{ color: iconTones[index][0], backgroundColor: iconTones[index][1] }} aria-hidden="true">
               <Icon size={27} strokeWidth={1.8} />

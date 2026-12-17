@@ -45,7 +45,7 @@ const RemarkCell = ({ value, saving, onSave }: RemarkCellProps) => {
       value={draft}
       maxLength={T.remarkMax}
       placeholder={saving ? T.remarkSaving : T.remarkPlaceholder}
-      title={draft || T.remarkPlaceholder}
+      data-tooltip={draft || T.remarkPlaceholder}
       aria-label={`Remark for ${value ? "this style" : "this stage"}`}
       spellCheck={false}
       onChange={(event) => setDraft(event.target.value)}
