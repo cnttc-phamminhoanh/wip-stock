@@ -16,12 +16,24 @@ export default function AppHeader({ syncedAt }: { syncedAt?: string | null }) {
         <h1 className="brand-title">{T.titleMain}</h1>
       </div>
       <div className="header-controls">
-        <div className="header-updated">
-          <Database size={14} aria-hidden="true" />
-          <span lang="en">Data Sync</span>
-          <time dateTime={dateTime}>{timestamp}</time>
+        <div className="header-info">
+          <div className="header-updated">
+            <Database size={14} aria-hidden="true" />
+            <span lang="en">Data Sync</span>
+            <time dateTime={dateTime}>{timestamp}</time>
+          </div>
+          <LanguageSwitcher />
         </div>
-        <LanguageSwitcher />
+        <a
+          className="header-help"
+          href="https://acncvghg5nzx.feishu.cn/wiki/OM2xw2SPyitJ07kNyafc6WTSnFh"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={T.userGuide}
+          data-tooltip={T.userGuide}
+        >
+          <span aria-hidden="true">?</span>
+        </a>
       </div>
     </header>
   );

@@ -25,6 +25,7 @@ type DashboardView = {
   scrollTop: number;
   perStage: number;
   pages: Record<string, number>;
+  stageAges?: Record<string, number>;
 };
 
 const SearchIcon = () => (
@@ -76,6 +77,7 @@ const WipDashboard = () => {
   );
   const [perStage, setPerStage] = useState(savedView?.perStage ?? (process ? 12 : 5));
   const [pages, setPages] = useState<Record<string, number>>(savedView?.pages ?? {});
+  const [stageAges, setStageAges] = useState<Record<string, number>>(savedView?.stageAges ?? {});
   const stageGroupsRef = useRef<HTMLDivElement>(null);
   const pendingScroll = useRef(savedView?.scrollTop);
   const previousProcess = useRef(process);
@@ -171,6 +173,10 @@ const WipDashboard = () => {
       ),
     [groups],
   );
+  const selectedGroups = groups.filter(group => stageAges[group.stage.id] !== undefined);
+  const exportRows = selectedGroups.length > 0
+    ? selectedGroups.flatMap(group => group.lots.filter(lot => lot.level === stageAges[group.stage.id]))
+    : rows;
   const rowsStyleCount = new Set(rows.map((lot) => lot.style).filter(Boolean))
     .size;
 
@@ -233,6 +239,7 @@ const WipDashboard = () => {
       scrollTop: stageGroupsRef.current.scrollTop,
       perStage,
       pages,
+      stageAges,
     };
     window.history.replaceState({ ...window.history.state, wipDashboardView }, "");
   };
@@ -241,8 +248,11 @@ const WipDashboard = () => {
     setExporting(true);
     try {
       const { downloadWipExcel } = await import('@/utils/exportWip');
-      await downloadWipExcel(rows, asOf,
-        `${activeLabel}; ${process ? formatProcessName(process) : T.sdBack}; ${query || '—'}; audit=${audit}`);
+      const stageFilters = selectedGroups.map(group =>
+        `${formatProcessName(group.stage.nameEn)}: ${LEVELS[stageAges[group.stage.id]].label}`,
+      ).join('; ');
+      await downloadWipExcel(exportRows, asOf,
+        `${activeLabel}; ${process ? formatProcessName(process) : T.sdBack}; ${query || '—'}; audit=${audit}${stageFilters ? `; ${stageFilters}` : ''}`);
     } catch {
       toast.error(T.exportError);
     } finally { setExporting(false); }
@@ -343,9 +353,11 @@ const WipDashboard = () => {
 
                   <div className="detail-head-right">
                     <button type="button" className="export-excel" onClick={exportExcel}
-                      disabled={exporting || lotsQuery.isFetching || rows.length === 0}>
+                      aria-label={exporting ? T.exporting : T.exportExcel}
+                      disabled={exporting || lotsQuery.isFetching || exportRows.length === 0}>
                       <Download size={14} aria-hidden="true" />
-                      {exporting ? T.exporting : T.exportExcel}
+                      <span className="export-label-full">{exporting ? T.exporting : T.exportExcel}</span>
+                      <span className="export-label-short" aria-hidden="true">{exporting ? 'Excel…' : 'Excel'}</span>
                     </button>
                   </div>
                 </div>
@@ -389,6 +401,13 @@ const WipDashboard = () => {
                           page={pages[group.stage.id] ?? 1}
                           pageSize={perStage}
                           asOf={asOf}
+                          selectedAge={stageAges[group.stage.id] ?? null}
+                          onSelectAge={(next) => setStageAges(prev => {
+                            const updated = { ...prev };
+                            if (next === null) delete updated[group.stage.id];
+                            else updated[group.stage.id] = next;
+                            return updated;
+                          })}
                           onOpenDetail={saveDashboardView}
                           onPage={(next) =>
                             setPages((prev) => ({
