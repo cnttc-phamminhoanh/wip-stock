@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Layers } from 'lucide-react';
 import { T } from '@/constants/wipLabels';
 import StageIcon from './StageIcon';
-import { formatProcessName, processDisplayName } from '@/constants/wip';
+import { formatProcessName } from '@/constants/wip';
 
 interface Props {
   value: string;
@@ -16,7 +16,7 @@ const ProcessSelect = ({ value, stages, onChange }: Props) => {
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
-  const options = [{ id: '', nameEn: T.sdBack }, ...stages.map(stage => ({ ...stage, nameEn: processDisplayName(formatProcessName(stage.nameEn)) }))];
+  const options = [{ id: '', nameEn: T.sdBack }, ...stages.map(stage => ({ ...stage, nameEn: formatProcessName(stage.nameEn) }))];
   const selected = options.find(option => option.id === value) ?? options[0];
   const open = () => {
     const rect = trigger.current!.getBoundingClientRect();
