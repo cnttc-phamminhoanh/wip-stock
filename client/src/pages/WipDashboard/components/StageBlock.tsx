@@ -228,7 +228,7 @@ const StageBlock = ({
             <th>{T.cols.type}</th>
             <th>CRD</th>
             <th className="r">{T.cols.qty}</th>
-            <th className="r">Completed Qty</th>
+            <th className="r completed-qty-heading">{T.cols.completedQty}</th>
             <th>{T.cols.start}</th>
             <th className="sd-th-swipe" data-tooltip={T.latestHeadTip}>
               {T.cols.latest}
@@ -237,7 +237,7 @@ const StageBlock = ({
             <th className="r" data-tooltip={T.idleHeadTip}>
               {T.cols.idle}
             </th>
-            <th className="r">{T.cols.smv}</th>
+            <th className="r smv-heading">{T.cols.smv}</th>
             <th>{T.cols.remark}</th>
             <th data-tooltip={T.ageHeadTip}>{T.cols.alert}</th>
           </tr>

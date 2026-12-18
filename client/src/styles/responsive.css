@@ -36,6 +36,18 @@
   overflow-wrap: anywhere;
 }
 
+html[lang="en"] .stage-table-scroll table.dept th.completed-qty-heading {
+  white-space: nowrap;
+  letter-spacing: normal;
+  padding-inline: 4px;
+}
+
+html[lang="zh-CN"] .stage-table-scroll table.dept th.smv-heading {
+  white-space: nowrap;
+  letter-spacing: normal;
+  padding-inline: 4px;
+}
+
 .sd-npl-scroll table.sd-npl {
   min-width: 800px;
 }
