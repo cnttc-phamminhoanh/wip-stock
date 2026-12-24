@@ -75,6 +75,14 @@ export async function loadSnapshotOverview() {
             END AS overviewProcess,
             activity.seq, activity.smv, activity.step_no AS stepNo, activity.step_name AS stepName,
            d.iss_date AS issueDate,
+           (SELECT x.proc_name AS name, CONVERT(char(10), x.fst_date, 23) AS start,
+                   CONVERT(char(10), COALESCE(x.end_date, x.lst_date), 23) AS finish,
+                   CAST(x.proc_done AS bit) AS done
+            FROM dbo.bi_wip_stock x
+            WHERE x.mo_no = d.mo_no AND x.wo = d.wo
+              AND (x.item_code = d.item_code OR (x.item_code IS NULL AND d.item_code IS NULL))
+              AND NULLIF(LTRIM(RTRIM(x.proc_name)), '') IS NOT NULL
+            FOR JSON PATH) AS stageHistory,
             route.isPackingOnly AS isPackingOnly,
             CASE WHEN activity.id IS NULL THEN d.iss_date ELSE activity.fst_date END AS stageStartDate,
            activity.lst_date AS lastSwipeDate, d.age AS ageDays, 
@@ -189,6 +197,7 @@ export async function loadSnapshotOverview() {
       crd: crdByMo.get(row.mo) ?? null,
       unit: resolveSnapshotUnit(unitsByMo.get(row.mo) || [], row.style),
       moWipValue: valuesByMo.get(row.mo) ?? null,
+      stageHistory: JSON.parse(row.stageHistory || "[]"),
       issueDate: dateOnly(row.issueDate),
       stageStartDate: dateOnly(row.stageStartDate),
       lastSwipeDate: dateOnly(row.lastSwipeDate),

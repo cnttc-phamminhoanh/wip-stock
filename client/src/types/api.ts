@@ -65,6 +65,7 @@ export interface WipSummary {
 }
 
 export interface WipLot {
+  stageHistory?: { name: string; start?: string; finish?: string; done?: boolean }[];
   stockId: number | null;
   mo: string;
   deptId: string;

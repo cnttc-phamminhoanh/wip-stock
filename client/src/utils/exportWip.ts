@@ -2,6 +2,38 @@ import ExcelJS from 'exceljs';
 import { formatProcessName } from '@/constants/wip';
 import type { WipLot } from '@/types/api';
 
+const timelineStages = [
+  ['Cut', /^cut(?:ting)?\b/i],
+  ['Emb', /^emb(?:roidery)?\b/i],
+  ['Sew', /^sew(?:ing)?\b/i],
+  ['Out Receipt', /^(warehouse|out(?:source)? receipt)/i],
+  ['Finish', /^fin(?:ish(?:ing)?)?\b/i],
+] as const;
+
+const outsideRoute = 'N/A';
+const missingStage = '——';
+const timelineDate = (iso: string) => iso.slice(0, 10).replace(/-/g, '/');
+
+function stageRange(row: WipLot, pattern: RegExp, asOf: string): ExcelJS.CellValue {
+  if (!row.stageHistory?.length) return missingStage;
+  const matches = row.stageHistory.filter(stage => pattern.test(stage.name.trim()));
+  if (!matches.length) return outsideRoute;
+  const starts = matches.flatMap(stage => stage.start ? [stage.start] : []);
+  if (!starts.length) return missingStage;
+  const start = starts.sort()[0];
+  const prefix = timelineDate(start) + ' – ';
+  if (matches.every(stage => stage.done)) {
+    const end = matches.map(stage => stage.finish || stage.start || start).sort().pop()!;
+    return prefix + timelineDate(end);
+  }
+  const days = Math.floor((Date.parse(asOf) - Date.parse(start)) / 86400000);
+  if (!Number.isFinite(days) || days < 0) return prefix + 'In progress';
+  return { richText: [
+    { text: prefix + 'In progress' },
+    { text: ' (' + days + 'd)', font: { bold: true, color: { argb: 'FFCC4141' } } },
+  ] };
+}
+
 export async function createWipWorkbook(rows: WipLot[], asOf: string, filters: string) {
   const book = new ExcelJS.Workbook();
   book.creator = 'WIP Stock Analysis';
@@ -101,50 +133,80 @@ export async function createWipWorkbook(rows: WipLot[], asOf: string, filters: s
   }
   dashboard.pageSetup.printArea = `A1:L${dashboard.rowCount}`;
   book.views = [{ x: 0, y: 0, width: 16000, height: 10000, visibility: 'visible', activeTab: 2, firstSheet: 0 }];
-  const detail = book.addWorksheet('Chi tiet WIP', { views: [{ state: 'frozen', ySplit: 1, xSplit: 3 }] });
+  const detail = book.addWorksheet('Chi tiet WIP', { views: [{ state: 'frozen', ySplit: 2, xSplit: 3 }] });
   detail.columns = [
-    { header: 'Style', key: 'style', width: 28 },
-    { header: 'WO', key: 'wo', width: 40 },
-    { header: 'MO', key: 'mo', width: 23 },
-    { header: 'Cong doan / Process', key: 'deptId', width: 24 },
-    { header: 'Cust PO', key: 'po', width: 20 },
-    { header: 'Buyer', key: 'buyer', width: 24 },
-    { header: 'Product type', key: 'productType', width: 22 },
-    { header: 'WO quantity', key: 'qty', width: 22 },
-    { header: 'Material issue date', key: 'issueDate', width: 21 },
-    { header: 'Stage start date', key: 'stageStartDate', width: 21 },
+    { header: 'Style', key: 'style', width: 19 },
+    { header: 'WO', key: 'wo', width: 26 },
+    { header: 'MO', key: 'mo', width: 19 },
+    { header: 'Buyer', key: 'buyer', width: 18 },
+    { header: 'Cust PO', key: 'po', width: 18 },
+    { header: 'Product Type', key: 'productType', width: 18 },
+    { header: 'Qty', key: 'qty', width: 15},
+    { header: 'Unit (T8)', key: 'unit', width: 15 },
+    { header: 'Current Process', key: 'deptId', width: 20 },
     { header: 'Last swipe date', key: 'lastSwipeDate', width: 21 },
-    { header: 'Age (days)', key: 'ageDays', width: 15 },
+    { header: 'Age (d)', key: 'ageDays', width: 15 },
+    { header: 'Current Qty', key: 'currentQty', width: 15 },
+    { header: 'Material Issue', key: 'mi', width: 28 },
+    ...timelineStages.map(([header]) => ({ header, key: header, width: 32 })),
     { header: 'Idle (days)', key: 'idleDays', width: 15 },
     { header: 'Bottleneck step', key: 'stepName', width: 35 },
     { header: 'SMV (min)', key: 'smv', width: 15 },
     { header: 'Remark', key: 'remark', width: 50 },
     { header: 'Remark by', key: 'remarkBy', width: 20 },
     { header: 'Remark date', key: 'remarkDate', width: 24 },
-    { header: 'Unit (T8)', key: 'unit', width: 15 },
   ];
+  detail.insertRow(1, []);
+  const bands = [
+    [1, 8, 'Order Information', 'FF39688F'],
+    [9, 12, 'Current Status', 'FF2B567E'],
+    [13, 18, 'Timeline', 'FF1D456C'],
+    [19, detail.columnCount, 'Additional Details', 'FF103254'],
+  ] as const;
+  detail.getRow(1).height = 32;
+  for (const [first, last, label, color] of bands) {
+    detail.mergeCells(1, first, 1, last);
+    const cell = detail.getCell(1, first);
+    cell.value = label;
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
+    cell.font = { name: 'Calibri', bold: true, size: 14, color: { argb: 'FFFFFFFF' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+  }
   rows.forEach((row, index) => {
     const record = detail.addRow({ ...row,
+      currentQty: row.pendingQty ?? (row.deptId === 'Material Issue' ? row.qty : null),
+      lastSwipeDate: dateValue(row.lastSwipeDate),
+      remarkDate: dateValue(row.remarkDate?.slice(0, 10) ?? null),
+      mi: row.issueDate ? [timelineDate(row.issueDate), timelineDate(row.issueDate)].join(' – ') : missingStage,
+      ...Object.fromEntries(timelineStages.map(([key, pattern]) => [key, stageRange(row, pattern, asOf)])),
       deptId: formatProcessName(row.deptId),
-      issueDate: row.issueDate ? new Date(`${row.issueDate}T00:00:00Z`) : null,
-      stageStartDate: row.stageStartDate ? new Date(`${row.stageStartDate}T00:00:00Z`) : null,
-      lastSwipeDate: row.lastSwipeDate ? new Date(`${row.lastSwipeDate}T00:00:00Z`) : null,
     });
     record.height = 32;
-    record.eachCell(cell => {
+    for (let columnNumber = 1; columnNumber <= detail.columnCount; columnNumber++) {
+      const cell = record.getCell(columnNumber);
       cell.font = { name: 'Calibri', size: 11, color: { argb: 'FF334155' } };
-      cell.alignment = { vertical: 'middle', wrapText: true };
+      cell.alignment = { vertical: 'middle', wrapText: columnNumber > 2 };
+      if (columnNumber >= bands[2][0] && columnNumber <= bands[2][1]) {
+        cell.alignment = { ...cell.alignment, horizontal: 'center' };
+      }
+      if (cell.value === outsideRoute) {
+        cell.font = { ...cell.font, italic: true, color: { argb: 'FF52677C' } };
+      } else if (cell.value === missingStage) {
+        cell.font = { ...cell.font, bold: true };
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      }
       if (index % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
-    });
+    }
     if (row.level != null) record.getCell('ageDays').fill = {
       type: 'pattern', pattern: 'solid', fgColor: { argb: ['FFE7F6ED', 'FFFFF6DA', 'FFFFEDDF', 'FFFDEAEA'][row.level] },
     };
   });
-  ['issueDate', 'stageStartDate', 'lastSwipeDate'].forEach(key => { detail.getColumn(key).numFmt = 'dd/mm/yyyy'; });
+  ['lastSwipeDate', 'remarkDate'].forEach(key => { detail.getColumn(key).numFmt = 'yyyy/mm/dd'; });
   detail.getColumn('qty').numFmt = '#,##0';
   detail.getColumn('smv').numFmt = '0.00';
-  detail.autoFilter = { from: 'A1', to: 'S1' };
-  for (const row of [summary.getRow(1), summary.getRow(10), detail.getRow(1)]) {
+  detail.getColumn('currentQty').numFmt = '#,##0';
+  detail.autoFilter = { from: 'A2', to: detail.getCell(2, detail.columnCount).address };
+  for (const row of [summary.getRow(1), summary.getRow(10), detail.getRow(2)]) {
     row.height = 28;
     row.eachCell(cell => {
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDF1F9' } };
@@ -152,6 +214,11 @@ export async function createWipWorkbook(rows: WipLot[], asOf: string, filters: s
       cell.alignment = { vertical: 'middle', wrapText: true };
     });
   }
+  detail.getRow(2).height = 36;
+  detail.getRow(2).eachCell(cell => {
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE3F1FF' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  });
   return book;
 }
 
