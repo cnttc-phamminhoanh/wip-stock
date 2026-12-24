@@ -97,6 +97,7 @@ const toLot = (row) => ({
   stepSMV: nullableNumber(row.stepSMV),
 
   issueDate: row.issueDate,
+  stageHistory: row.stageHistory,
   stageStartDate: row.stageStartDate,
   lastSwipeDate: row.lastSwipeDate,
   lastestDate: row.lastSwipeDate,
